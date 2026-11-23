@@ -114,7 +114,7 @@ public class Lti3ControllerTest extends BaseTest {
 
             assertEquals(Lti3Controller.LMS_ACCOUNT_UNAVAILABLE, result);
             verify(model).addAttribute("pending", true);
-            verify(canvasAdvantageNoticeService, never()).ensureNoticeHandlerRegistered(any());
+            verify(advantageNoticeService, never()).ensureNoticeHandlerRegistered(any());
             verify(apiJwtService, never()).buildJwt(true, lti3Request);
         }
     }
