@@ -190,6 +190,8 @@ public final class LtiStrings {
     public static final String CANVAS_ACCOUNT_NAME = "https://canvas.instructure.com/lti/account_name";
     public static final String CANVAS_ACCOUNT_LTI_GUID = "https://canvas.instructure.com/lti/account_lti_guid";
     public static final String CANVAS_ACCOUNT_DOMAIN = "https://canvas.instructure.com/lti/account_domain";
+    // Canvas's extension on an AGS score (e.g. new_submission, submitted_at)
+    public static final String CANVAS_SUBMISSION = "https://canvas.instructure.com/lti/submission";
 
     //OIDC LOGIN AND LAUNCH (third party initiated login, and the authentication response)
     public static final String OIDC_ISS = "iss";
