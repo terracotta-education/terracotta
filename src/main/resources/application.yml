@@ -226,9 +226,10 @@ app:
       connect:
         timeout:
           ms: 10000
+      # Canvas can take more than 30 seconds to list the line items of a large course
       read:
         timeout:
-          ms: 30000
+          ms: 60000
   # external integrations
   integrations:
     # token TTL (default 3600 seconds)
@@ -452,6 +453,21 @@ api:
 # an @Async sync task that never reached its own completion code (app restart/crash mid-sync, an
 # uncaught Error, etc.), marks them FAILED, and deletes their orphaned lms_user_batch staging rows
 lms:
+  # a grade that couldn't be sent to the LMS because of the connection (e.g. the LMS took too
+  # long to answer) is sent again later by db-scheduler: first after delay.minutes, then after
+  # each failure backoff.minutes * backoff.rate ^ (failures so far), up to max.retries more
+  # times. These are the defaults: about 1, 2, 7 and 32 minutes after the failed send
+  grade:
+    sync:
+      retry:
+        enabled: true
+        delay:
+          minutes: 1
+        max:
+          retries: 3
+        backoff:
+          minutes: 1
+          rate: 5
   user:
     batch:
       cleaner:

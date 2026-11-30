@@ -11,6 +11,7 @@ import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorExcept
 import edu.iu.terracotta.dao.entity.Submission;
 import edu.iu.terracotta.dao.repository.SubmissionRepository;
 import edu.iu.terracotta.exceptions.DataServiceException;
+import edu.iu.terracotta.runner.lmsgradesync.LmsGradeSyncRetrySchedulerService;
 import edu.iu.terracotta.service.app.SubmissionService;
 import edu.iu.terracotta.service.app.integrations.IntegrationScoreAsyncService;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class IntegrationScoreAsyncServiceImpl implements IntegrationScoreAsyncSe
 
     private final SubmissionRepository submissionRepository;
     private final SubmissionService submissionService;
+    private final LmsGradeSyncRetrySchedulerService lmsGradeSyncRetrySchedulerService;
 
     @Async
     @Override
@@ -34,7 +36,11 @@ public class IntegrationScoreAsyncServiceImpl implements IntegrationScoreAsyncSe
         try {
             // deepcode ignore Ssrf: grades go to the AGS line item and token endpoints of the platform, which come from the stored PlatformDeployment and the verified LTI launch claims, never from this request
             submissionService.sendSubmissionGradeToLmsWithLti(gradedSubmission, true);
-        } catch (DataServiceException | ConnectionException | IOException | ApiException | TerracottaConnectorException e) {
+        } catch (ConnectionException | IOException e) {
+            // e.g. the LMS took too long to answer: send it again later
+            log.error("Error syncing integration submission grade with the LMS, will retry. Submission ID: [{}]. Grade: [{}]", submissionId, gradedSubmission.getCalculatedGrade(), e);
+            lmsGradeSyncRetrySchedulerService.schedule(submissionId, true);
+        } catch (DataServiceException | ApiException | TerracottaConnectorException e) {
             log.error("Error syncing integration submission grade with the LMS. Submission ID: [{}]. Grade: [{}]", submissionId, gradedSubmission.getCalculatedGrade(), e);
         }
     }

@@ -70,6 +70,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -611,7 +612,14 @@ public class SubmissionServiceImpl implements SubmissionService {
         score.setTimestamp(strDate);
 
         apiClient.addLmsExtensions(score, submission, studentSubmission);
-        advantageAgsService.postScore(ltiTokenScore, ltiTokenResults, experiment.getLtiContextEntity(), lineitemId, score);
+
+        try {
+            advantageAgsService.postScore(ltiTokenScore, ltiTokenResults, experiment.getLtiContextEntity(), lineitemId, score);
+        } catch (ConnectionException | TerracottaConnectorException e) {
+            forgetLineItemId(assignment);
+
+            throw e;
+        }
     }
 
     @Override
@@ -918,7 +926,17 @@ public class SubmissionServiceImpl implements SubmissionService {
         }
     }
 
+    /**
+     * The AGS line item an assignment's grades go to. Listing a course's line items can be slow
+     * (it's every gradebook column, page by page), so the one found is saved on the assignment
+     * with the resource link it was found for, and used while that link stays the same.
+     */
     private String lineItemId(Assignment assignment) throws ConnectionException, TerracottaConnectorException {
+        if (StringUtils.isNotBlank(assignment.getLmsLineItemId())
+                && StringUtils.equals(assignment.getLmsLineItemResourceLinkId(), assignment.getResourceLinkId())) {
+            return assignment.getLmsLineItemId();
+        }
+
         Experiment experiment = assignment.getExposure().getExperiment();
         // deepcode ignore Ssrf: the token URL is the OAuth2 token endpoint of the stored PlatformDeployment, only admins configure it
         LtiToken ltiToken = advantageAgsService.getToken(LtiAgsScope.LINEITEMS, experiment.getPlatformDeployment());
@@ -926,12 +944,30 @@ public class SubmissionServiceImpl implements SubmissionService {
         LineItems lineItems = advantageAgsService.getLineItems(ltiToken, experiment.getLtiContextEntity());
 
         for (LineItem lineItem : lineItems.getLineItemList()) {
-            if (lineItem.getResourceLinkId().equals(assignment.getResourceLinkId())) {
+            // a gradebook column added by hand in the LMS has no resource link
+            if (assignment.getResourceLinkId() != null && assignment.getResourceLinkId().equals(lineItem.getResourceLinkId())) {
+                assignment.setLmsLineItemId(lineItem.getId());
+                assignment.setLmsLineItemResourceLinkId(assignment.getResourceLinkId());
+                assignmentRepository.save(assignment);
+
                 return lineItem.getId();
             }
         }
 
         return null;
+    }
+
+    // when posting a score fails, the saved line item is forgotten and the next send looks it up
+    // again: the column may have been deleted and added again in the LMS. The failure can't be
+    // told apart from a timeout here, and looking it up once more costs one listing
+    private void forgetLineItemId(Assignment assignment) {
+        if (assignment.getLmsLineItemId() == null) {
+            return;
+        }
+
+        assignment.setLmsLineItemId(null);
+        assignment.setLmsLineItemResourceLinkId(null);
+        assignmentRepository.save(assignment);
     }
 
     private void createIntegrationLaunchUrl(Submission submission) {

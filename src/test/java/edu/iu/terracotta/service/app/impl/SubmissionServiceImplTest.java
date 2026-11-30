@@ -1,5 +1,6 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.doThrow;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,6 +41,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import edu.iu.terracotta.connectors.generic.dao.model.lti.ags.LineItem;
 import edu.iu.terracotta.base.BaseTest;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
 import edu.iu.terracotta.connectors.generic.dao.model.lms.LmsSubmission;
@@ -827,6 +829,83 @@ public class SubmissionServiceImplTest extends BaseTest {
         verify(advantageAgsService, times(1)).getToken(eq(LtiAgsScope.SCORES), any(PlatformDeployment.class));
         verify(advantageAgsService, times(1)).getToken(eq(LtiAgsScope.RESULTS), any(PlatformDeployment.class));
         verify(advantageAgsService, times(2)).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    // the AGS line item an assignment's grades go to: saved on the assignment, so a grade
+    // doesn't list every line item in the course first
+
+    @Test
+    public void testSendGradeUsesTheSavedLineItem() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        when(assignment.getLmsLineItemId()).thenReturn("https://canvas.example.com/api/lti/courses/1/line_items/7");
+        when(assignment.getLmsLineItemResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
+
+        verify(advantageAgsService, never()).getLineItems(any(), any());
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("https://canvas.example.com/api/lti/courses/1/line_items/7"), any());
+    }
+
+    @Test
+    public void testSendGradeLooksUpAndSavesTheLineItem() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
+
+        verify(advantageAgsService).getLineItems(any(), any());
+        verify(assignment).setLmsLineItemId("1");
+        verify(assignment).setLmsLineItemResourceLinkId(RESOURCE_LINK_ID);
+        verify(assignmentRepository).save(assignment);
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    @Test
+    public void testSendGradeLooksAgainWhenTheAssignmentWasRepointed() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        when(assignment.getLmsLineItemId()).thenReturn("https://canvas.example.com/api/lti/courses/1/line_items/7");
+        when(assignment.getLmsLineItemResourceLinkId()).thenReturn("an-older-resource-link");
+
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
+
+        verify(advantageAgsService).getLineItems(any(), any());
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    @Test
+    public void testSendGradeSkipsLineItemsWithoutAResourceLink() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        // a gradebook column added by hand in the LMS
+        LineItem manualColumn = new LineItem();
+        manualColumn.setId("2");
+        when(lineItems.getLineItemList()).thenReturn(List.of(manualColumn, lineItem));
+
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
+
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    @Test
+    public void testSendGradeForgetsTheSavedLineItemWhenPostingFails() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        when(assignment.getLmsLineItemId()).thenReturn("https://canvas.example.com/api/lti/courses/1/line_items/7");
+        when(assignment.getLmsLineItemResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        doThrow(new ConnectionException("Can't post scores")).when(advantageAgsService).postScore(any(), any(), any(), any(), any());
+
+        assertThrows(ConnectionException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
+
+        verify(assignment).setLmsLineItemId(null);
+        verify(assignment).setLmsLineItemResourceLinkId(null);
+        verify(assignmentRepository).save(assignment);
+    }
+
+    @Test
+    public void testSendGradeWithNothingSavedLeavesTheAssignmentAloneWhenPostingFails() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        doThrow(new ConnectionException("Can't post scores")).when(advantageAgsService).postScore(any(), any(), any(), any(), any());
+
+        assertThrows(ConnectionException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
+
+        verify(assignment, never()).setLmsLineItemId(null);
     }
 
     // createNewSubmission: createIntegrationLaunchUrl swallows NoSubmissionsException
