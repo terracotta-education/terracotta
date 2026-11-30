@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 const push = vi.fn();
 
@@ -177,6 +177,108 @@ describe("ParticipationTypeConsentFile", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  describe("previewing the consent file", () => {
+    const dropZoneOf = wrapper => wrapper.findComponent({ name: "FileDropZone" });
+
+    it("reads a newly dropped file and previews it", async () => {
+      const wrapper = mountView();
+      const dropZone = dropZoneOf(wrapper);
+
+      dropZone.vm.$emit("update", makeFile());
+      dropZone.vm.$emit("new-upload", true);
+      dropZone.vm.$emit("display-file", true);
+      await vi.waitFor(() => expect(wrapper.findComponent({ name: "VuePdfEmbed" }).exists()).toBe(true));
+
+      expect(wrapper.findComponent({ name: "VuePdfEmbed" }).attributes("source")).toMatch(/^data:application\/pdf;base64,/);
+    });
+
+    it("previews an already saved file as it is, without reading it", async () => {
+      const readAsDataURL = vi.spyOn(FileReader.prototype, "readAsDataURL");
+      const wrapper = mountView();
+      const dropZone = dropZoneOf(wrapper);
+
+      dropZone.vm.$emit("update", "https://files.example.com/consent.pdf");
+      dropZone.vm.$emit("new-upload", false);
+      dropZone.vm.$emit("display-file", true);
+      await flush();
+
+      expect(readAsDataURL).not.toHaveBeenCalled();
+      expect(wrapper.findComponent({ name: "VuePdfEmbed" }).attributes("source")).toBe("https://files.example.com/consent.pdf");
+      readAsDataURL.mockRestore();
+    });
+
+    it("hides the preview again", async () => {
+      const wrapper = mountView();
+      const dropZone = dropZoneOf(wrapper);
+
+      dropZone.vm.$emit("update", "https://files.example.com/consent.pdf");
+      dropZone.vm.$emit("new-upload", false);
+      dropZone.vm.$emit("display-file", true);
+      await flush();
+      expect(wrapper.findComponent({ name: "VuePdfEmbed" }).exists()).toBe(true);
+
+      dropZone.vm.$emit("display-file", false);
+      await flush();
+
+      expect(wrapper.findComponent({ name: "VuePdfEmbed" }).exists()).toBe(false);
+    });
+  });
+
+  describe("when the dropped file can't be read for the preview", () => {
+    const failingReader = readerError => class {
+      constructor() {
+        this.error = readerError;
+      }
+
+      readAsDataURL() {
+        setTimeout(() => this.onerror(new Event("error")));
+      }
+    };
+
+    const dropAndPreview = async wrapper => {
+      const dropZone = wrapper.findComponent({ name: "FileDropZone" });
+
+      dropZone.vm.$emit("update", makeFile());
+      dropZone.vm.$emit("new-upload", true);
+      dropZone.vm.$emit("display-file", true);
+      await flush();
+      await flush();
+    };
+
+    let consoleError;
+
+    beforeEach(() => {
+      consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      consoleError.mockRestore();
+      vi.unstubAllGlobals();
+    });
+
+    it("logs the reader's own error and shows no preview", async () => {
+      const readerError = new DOMException("The file could not be read", "NotReadableError");
+      vi.stubGlobal("FileReader", failingReader(readerError));
+      const wrapper = mountView();
+
+      await dropAndPreview(wrapper);
+
+      expect(consoleError).toHaveBeenCalledWith("ParticipationTypeConsentFile/getPdfForDisplay | catch", readerError);
+      expect(wrapper.findComponent({ name: "VuePdfEmbed" }).exists()).toBe(false);
+    });
+
+    it("logs an Error when the reader doesn't give one", async () => {
+      vi.stubGlobal("FileReader", failingReader(null));
+      const wrapper = mountView();
+
+      await dropAndPreview(wrapper);
+
+      const [, error] = consoleError.mock.calls.find(([message]) => message === "ParticipationTypeConsentFile/getPdfForDisplay | catch");
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toBe("Couldn't read the consent file");
+    });
+  });
+
   it("downloads and displays the existing consent file when in edit mode", async () => {
     consentService.getConsentFile.mockResolvedValue({
       status: 200,
@@ -231,6 +333,38 @@ describe("ParticipationTypeConsentFile", () => {
       expect(link.attributes("href")).toBe(
         "https://example.com/template.docx"
       );
+    });
+  });
+
+  it("saveExit goes Home without uploading when there's no new file and no page to return to", async () => {
+    const wrapper = mountView();
+
+    wrapper.findComponent({ name: "FileDropZone" }).vm.$emit("new-upload", false);
+    wrapper.vm.saveExit();
+    await flush();
+
+    expect(consentService.create).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith({
+      name: "Home",
+      params: { experiment: 1 }
+    });
+  });
+
+  it("treats an experiment without a conditions list as having several", async () => {
+    consentService.create.mockResolvedValue({ status: 200 });
+
+    const wrapper = mountView({ conditions: undefined });
+
+    await wrapper.find(".drop-zone").trigger("drop", {
+      dataTransfer: { files: [makeFile()] }
+    });
+    await flush();
+    await findNextButton(wrapper).trigger("click");
+    await flush();
+
+    expect(push).toHaveBeenCalledWith({
+      name: "ParticipationDistribution",
+      params: { experiment: 1 }
     });
   });
 

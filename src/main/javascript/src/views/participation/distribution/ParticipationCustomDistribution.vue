@@ -148,7 +148,7 @@ const numericValues = computed(() => {
   return distributionValue.value.map(value => {
     const trimmed = String(value ?? "").trim();
 
-    return trimmed === "" ? NaN : Number(trimmed);
+    return trimmed === "" ? Number.NaN : Number(trimmed);
   });
 });
 
