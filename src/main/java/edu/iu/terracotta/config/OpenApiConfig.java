@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.PropertySource;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -17,8 +18,14 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
  * WebSecurityConfig). Every API call needs the bearer token Terracotta issues at the end of an
  * LTI launch, so the description marks all of them with that scheme; Authorize in Swagger UI
  * takes the token.
+ *
+ * The paths and other springdoc settings are in springdoc.properties, loaded here rather than
+ * from application.yml: servers start with --spring.config.location, which replaces
+ * application.yml, and without these settings springdoc would serve its default paths outside
+ * /config, without the admin login.
  */
 @Configuration
+@PropertySource("classpath:springdoc.properties")
 public class OpenApiConfig {
 
     public static final String BEARER_SCHEME = "bearerAuth";

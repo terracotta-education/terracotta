@@ -33,7 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The REST API's OpenAPI description and Swagger UI, over real HTTP: both are behind the admin
- * login, and the description covers only /api/**, with the bearer token scheme.
+ * login, and the description covers only /api/**, with the bearer token scheme. The springdoc
+ * settings come from springdoc.properties, not application.yml, which the servers replace with
+ * their own settings file.
  */
 @SpringBootTest(
     classes = Terracotta.class,
@@ -133,6 +135,22 @@ class OpenApiHttpTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(response.getBody().contains("\"url\":\"/config/api-docs\""), response.getBody());
+    }
+
+    @Test
+    void testSwaggerUiRedirectsToItsPage() {
+        ResponseEntity<String> response = get("/config/swagger-ui.html", "docs-admin:docs-admin-password");
+
+        assertEquals(HttpStatus.FOUND, response.getStatusCode());
+        assertEquals("/config/swagger-ui/index.html", response.getHeaders().getLocation().getPath());
+    }
+
+    // springdoc's own default paths would be outside /config, without the admin login
+    @Test
+    void testDefaultPathsAreNotServed() {
+        assertEquals(HttpStatus.NOT_FOUND, get("/v3/api-docs", null).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, get("/swagger-ui.html", null).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, get("/swagger-ui/index.html", null).getStatusCode());
     }
 
     private ResponseEntity<String> get(String path, String credentials) {
