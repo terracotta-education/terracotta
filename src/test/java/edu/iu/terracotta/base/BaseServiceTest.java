@@ -90,6 +90,7 @@ import edu.iu.terracotta.service.app.OutcomeScoreService;
 import edu.iu.terracotta.service.app.OutboundUrlService;
 import edu.iu.terracotta.service.app.OutcomeService;
 import edu.iu.terracotta.service.app.ParticipantService;
+import edu.iu.terracotta.service.app.async.LmsAssignmentDeletionAsyncService;
 import edu.iu.terracotta.service.app.async.LmsGradeSyncAsyncService;
 import edu.iu.terracotta.service.app.async.ParticipantAsyncService;
 import edu.iu.terracotta.service.app.QuestionService;
@@ -174,6 +175,7 @@ public class BaseServiceTest extends BaseRepositoryTest {
     @Mock protected IntegrationLaunchParameterService integrationLaunchParameterService;
     @Mock protected IntegrationLaunchService integrationLaunchService;
     @Mock protected LmsGradeSyncAsyncService lmsGradeSyncAsyncService;
+    @Mock protected LmsAssignmentDeletionAsyncService lmsAssignmentDeletionAsyncService;
     @Mock protected IntegrationScoreService integrationScoreService;
     @Mock protected IntegrationService integrationService;
     @Mock protected IntegrationTokenService integrationTokenService;

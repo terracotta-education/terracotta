@@ -160,6 +160,9 @@ caliper:
   socket-timeout: 10000
   send: false
   store-db: false
+  # events are sent on a pool of their own; when its queue is full, an event is dropped (logged)
+  pool-size: 4
+  queue-capacity: 1000
 
 aws:
   enabled: true
@@ -457,6 +460,18 @@ lms:
   # long to answer) is sent again later by db-scheduler: first after delay.minutes, then after
   # each failure backoff.minutes * backoff.rate ^ (failures so far), up to max.retries more
   # times. These are the defaults: about 1, 2, 7 and 32 minutes after the failed send
+  # a deleted experiment's assignments are deleted in the LMS afterwards, by db-scheduler: first
+  # right away, then after each failure backoff.minutes * backoff.rate ^ (failures so far), up
+  # to max.retries more times (about 1, 6 and 31 minutes later with these defaults)
+  assignment:
+    delete:
+      enabled: true
+      retry:
+        max:
+          retries: 3
+        backoff:
+          minutes: 1
+          rate: 5
   grade:
     sync:
       retry:

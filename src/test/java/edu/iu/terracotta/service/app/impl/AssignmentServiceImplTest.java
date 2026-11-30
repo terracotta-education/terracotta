@@ -57,6 +57,7 @@ import edu.iu.terracotta.exceptions.IdInPostException;
 import edu.iu.terracotta.exceptions.MultipleAttemptsSettingsValidationException;
 import edu.iu.terracotta.exceptions.RevealResponsesSettingValidationException;
 import edu.iu.terracotta.exceptions.TitleValidationException;
+import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 import edu.iu.terracotta.utils.TextConstants;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -956,21 +957,35 @@ public class AssignmentServiceImplTest extends BaseTest {
     }
 
     @Test
-    public void testDeleteAllFromExperimentNoAssignments() throws TerracottaConnectorException, ApiException, IOException {
-        when(assignmentRepository.findByExposure_Experiment_ExperimentId(anyLong())).thenReturn(Collections.emptyList());
+    public void testLmsDeletionsForExperimentCopiesWhatTheLmsDeleteNeeds() throws Exception {
+        when(assignment.getMetadata()).thenReturn("{\"brightspace\":true}");
 
-        assignmentService.deleteAllFromExperiment(1L, securedInfo);
+        List<LmsAssignmentDeletion> deletions = assignmentService.lmsDeletionsForExperiment(1L, securedInfo);
 
+        assertEquals(List.of(new LmsAssignmentDeletion(ltiUserEntity.getUserId(), "1", "1", ASSIGNMENT_TITLE, "{\"brightspace\":true}")), deletions);
+        // only collected: the deletes run in the background later
         verify(apiClient, never()).deleteAssignmentInLms(any(Assignment.class), anyString(), any(LtiUserEntity.class));
     }
 
     @Test
-    public void testDeleteAllFromExperimentLmsErrorIsCaught() throws ApiException, IOException, TerracottaConnectorException {
-        doThrow(new ApiException("failed")).when(apiClient).deleteAssignmentInLms(any(Assignment.class), anyString(), any(LtiUserEntity.class));
+    public void testLmsDeletionsForExperimentSkipsAssignmentsNotInTheLms() {
+        when(assignment.getLmsAssignmentId()).thenReturn(" ");
 
-        assignmentService.deleteAllFromExperiment(1L, securedInfo);
+        assertTrue(assignmentService.lmsDeletionsForExperiment(1L, securedInfo).isEmpty());
+    }
 
-        verify(apiClient).deleteAssignmentInLms(any(Assignment.class), anyString(), any(LtiUserEntity.class));
+    @Test
+    public void testLmsDeletionsForExperimentNoAssignments() {
+        when(assignmentRepository.findByExposure_Experiment_ExperimentId(anyLong())).thenReturn(Collections.emptyList());
+
+        assertTrue(assignmentService.lmsDeletionsForExperiment(1L, securedInfo).isEmpty());
+    }
+
+    @Test
+    public void testLmsDeletionsForExperimentWithoutTheInstructor() {
+        when(ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(anyString(), anyLong())).thenReturn(null);
+
+        assertTrue(assignmentService.lmsDeletionsForExperiment(1L, securedInfo).isEmpty());
     }
 
     @Test

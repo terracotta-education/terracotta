@@ -34,9 +34,11 @@ import edu.iu.terracotta.dao.repository.ParticipantRepository;
 import edu.iu.terracotta.exceptions.DataServiceException;
 import edu.iu.terracotta.exceptions.TitleValidationException;
 import edu.iu.terracotta.exceptions.WrongValueException;
+import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 import edu.iu.terracotta.service.app.AssignmentService;
 import edu.iu.terracotta.service.app.ConditionService;
 import edu.iu.terracotta.service.app.ExperimentService;
+import edu.iu.terracotta.service.app.async.LmsAssignmentDeletionAsyncService;
 import edu.iu.terracotta.service.app.distribute.ExperimentCopyCandidateService;
 import edu.iu.terracotta.service.app.ExposureService;
 import edu.iu.terracotta.service.app.FeatureService;
@@ -90,6 +92,7 @@ public class ExperimentServiceImpl implements ExperimentService {
     private final ExposureService exposureService;
     private final FeatureService featureService;
     private final FileStorageService fileStorageService;
+    private final LmsAssignmentDeletionAsyncService lmsAssignmentDeletionAsyncService;
     private final ParticipantAsyncService participantAsyncService;
     private final ParticipantService participantService;
 
@@ -448,15 +451,39 @@ public class ExperimentServiceImpl implements ExperimentService {
 
     @Override
     public void deleteById(Long id, SecuredInfo securedInfo) throws EmptyResultDataAccessException, IOException, TerracottaConnectorException {
-        assignmentService.deleteAllFromExperiment(id, securedInfo);
+        // read what the LMS deletes need before the rows are gone; they run in the background
+        // afterwards, so the instructor doesn't wait on the LMS for each assignment, and nothing is
+        // deleted in the LMS if deleting the experiment fails
+        List<LmsAssignmentDeletion> lmsDeletions = new ArrayList<>(assignmentService.lmsDeletionsForExperiment(id, securedInfo));
+        consentLmsDeletion(id, securedInfo).ifPresent(lmsDeletions::add);
 
-        try {
-            fileStorageService.deleteConsentAssignment(id, securedInfo);
-        } catch (ApiException | AssignmentNotEditedException e) {
-            log.warn("Consent from experiment {} was not deleted", id);
+        fileStorageService.deleteConsentDocument(id);
+        experimentRepository.deleteByExperimentId(id);
+
+        lmsAssignmentDeletionAsyncService.deleteLater(lmsDeletions);
+    }
+
+    private Optional<LmsAssignmentDeletion> consentLmsDeletion(Long experimentId, SecuredInfo securedInfo) {
+        Experiment experiment = experimentRepository.findByExperimentId(experimentId);
+        ConsentDocument consentDocument = experiment != null ? experiment.getConsentDocument() : null;
+
+        if (consentDocument == null || StringUtils.isBlank(consentDocument.getLmsAssignmentId())) {
+            return Optional.empty();
         }
 
-        experimentRepository.deleteByExperimentId(id);
+        LtiUserEntity instructorUser = ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(securedInfo.getUserId(), securedInfo.getPlatformDeploymentId());
+
+        if (instructorUser == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new LmsAssignmentDeletion(
+            instructorUser.getUserId(),
+            securedInfo.getLmsCourseId(),
+            consentDocument.getLmsAssignmentId(),
+            consentDocument.getTitle(),
+            consentDocument.getMetadata()
+        ));
     }
 
     @Override

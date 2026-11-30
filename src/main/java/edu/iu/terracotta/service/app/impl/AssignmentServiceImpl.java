@@ -57,6 +57,7 @@ import edu.iu.terracotta.exceptions.IdInPostException;
 import edu.iu.terracotta.exceptions.MultipleAttemptsSettingsValidationException;
 import edu.iu.terracotta.exceptions.RevealResponsesSettingValidationException;
 import edu.iu.terracotta.exceptions.TitleValidationException;
+import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 import edu.iu.terracotta.service.app.AssessmentService;
 import edu.iu.terracotta.service.app.AssignmentService;
 import edu.iu.terracotta.service.app.AssignmentTreatmentService;
@@ -768,24 +769,23 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
-    public void deleteAllFromExperiment(Long id, SecuredInfo securedInfo) throws TerracottaConnectorException {
-        List<Assignment> assignmentList = assignmentRepository.findByExposure_Experiment_ExperimentId(id);
+    public List<LmsAssignmentDeletion> lmsDeletionsForExperiment(Long id, SecuredInfo securedInfo) {
+        LtiUserEntity instructorUser = ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(securedInfo.getUserId(), securedInfo.getPlatformDeploymentId());
 
-        if (CollectionUtils.isEmpty(assignmentList)) {
-            return;
+        if (instructorUser == null) {
+            return Collections.emptyList();
         }
 
-        for (Assignment assignment : assignmentList) {
-            try {
-                deleteAssignmentInLms(
-                    assignment,
-                    securedInfo.getLmsCourseId(),
-                    ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(securedInfo.getUserId(), securedInfo.getPlatformDeploymentId())
-                );
-            } catch (ApiException | AssignmentNotEditedException e) {
-                log.warn("Assignment : {} was not deleted in the LMS", assignment.getTitle());
-            }
-        }
+        return CollectionUtils.emptyIfNull(assignmentRepository.findByExposure_Experiment_ExperimentId(id)).stream()
+            .filter(assignment -> StringUtils.isNotBlank(assignment.getLmsAssignmentId()))
+            .map(assignment -> new LmsAssignmentDeletion(
+                instructorUser.getUserId(),
+                securedInfo.getLmsCourseId(),
+                assignment.getLmsAssignmentId(),
+                assignment.getTitle(),
+                assignment.getMetadata()
+            ))
+            .toList();
     }
 
     @Override

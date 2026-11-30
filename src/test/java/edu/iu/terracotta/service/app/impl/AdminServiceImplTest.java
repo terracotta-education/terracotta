@@ -2,6 +2,7 @@ package edu.iu.terracotta.service.app.impl;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -18,6 +19,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import java.lang.reflect.Method;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.transaction.annotation.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -124,6 +128,15 @@ public class AdminServiceImplTest extends BaseTest {
         when(adminUserRepository.existsByLtiUserEntity_UserKeyAndEnabledTrue(anyString())).thenReturn(false);
 
         assertFalse(adminService.isTerracottaAdmin("userKey"));
+    }
+
+    // it can run for minutes: the endpoint mustn't wait for it
+    @Test
+    public void testResyncTargetUrisRunsInTheBackgroundInItsOwnTransaction() throws NoSuchMethodException {
+        Method resync = AdminServiceImpl.class.getMethod("resyncTargetUris", long.class, String.class);
+
+        assertNotNull(resync.getAnnotation(Async.class));
+        assertNotNull(resync.getAnnotation(Transactional.class));
     }
 
 }

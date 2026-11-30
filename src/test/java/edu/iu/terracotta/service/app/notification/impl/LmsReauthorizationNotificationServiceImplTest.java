@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ public class LmsReauthorizationNotificationServiceImplTest {
         when(instructor.getDisplayName()).thenReturn("Pat Instructor");
         when(instructor.getPlatformDeployment()).thenReturn(platformDeployment);
         when(platformDeployment.getLmsConnector()).thenReturn(LmsConnector.CANVAS);
-        when(notificationEmailSender.sendHtml(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(notificationEmailSender.sendHtmlLater(any(), anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(true));
 
         clock = mock(Clock.class);
         when(clock.instant()).thenReturn(NOW);
@@ -59,7 +60,7 @@ public class LmsReauthorizationNotificationServiceImplTest {
         service.notifyReauthorizationNeeded(instructor, "your scheduled message could not be sent");
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(notificationEmailSender).sendHtml(eq(instructor), eq("Terracotta needs you to reconnect your Canvas account"), body.capture(), anyString());
+        verify(notificationEmailSender).sendHtmlLater(eq(instructor), eq("Terracotta needs you to reconnect your Canvas account"), body.capture(), anyString());
         assertTrue(body.getValue().contains("<p>Dear Pat Instructor,</p>"));
         assertTrue(body.getValue().contains("Terracotta can no longer reach your Canvas account, so your scheduled message could not be sent. Please log in to Canvas, relaunch Terracotta in your course, and reauthorize Terracotta to function in the LMS."));
         assertTrue(body.getValue().contains("<a href=\"mailto:info@terracotta.education\">info@terracotta.education</a>"));
@@ -71,7 +72,7 @@ public class LmsReauthorizationNotificationServiceImplTest {
         service.notifyReauthorizationNeeded(instructor, "your message \"<b>Week 3</b>\" could not be sent");
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(notificationEmailSender).sendHtml(any(), anyString(), body.capture(), anyString());
+        verify(notificationEmailSender).sendHtmlLater(any(), anyString(), body.capture(), anyString());
         assertTrue(body.getValue().contains("&quot;&lt;b&gt;Week 3&lt;/b&gt;&quot;"));
     }
 
@@ -81,7 +82,7 @@ public class LmsReauthorizationNotificationServiceImplTest {
 
         service.notifyReauthorizationNeeded(instructor, "something could not be done");
 
-        verify(notificationEmailSender).sendHtml(any(), eq("Terracotta needs you to reconnect your LMS account"), anyString(), anyString());
+        verify(notificationEmailSender).sendHtmlLater(any(), eq("Terracotta needs you to reconnect your LMS account"), anyString(), anyString());
     }
 
     // a dead token fails every scheduled message and student check until the instructor relaunches
@@ -91,30 +92,42 @@ public class LmsReauthorizationNotificationServiceImplTest {
         when(clock.instant()).thenReturn(NOW.plus(Duration.ofHours(23)));
         service.notifyReauthorizationNeeded(instructor, "b");
 
-        verify(notificationEmailSender, times(1)).sendHtml(any(), anyString(), anyString(), anyString());
+        verify(notificationEmailSender, times(1)).sendHtmlLater(any(), anyString(), anyString(), anyString());
 
         when(clock.instant()).thenReturn(NOW.plus(Duration.ofHours(25)));
         service.notifyReauthorizationNeeded(instructor, "c");
 
-        verify(notificationEmailSender, times(2)).sendHtml(any(), anyString(), anyString(), anyString());
+        verify(notificationEmailSender, times(2)).sendHtmlLater(any(), anyString(), anyString(), anyString());
     }
 
     // a send that failed (e.g. no email address) doesn't start the quiet period
     @Test
     public void testNotifyReauthorizationNeededRetriesWhenTheLastSendFailed() {
-        when(notificationEmailSender.sendHtml(any(), anyString(), anyString(), anyString())).thenReturn(false, true);
+        when(notificationEmailSender.sendHtmlLater(any(), anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(false), CompletableFuture.completedFuture(true));
 
         service.notifyReauthorizationNeeded(instructor, "a");
         service.notifyReauthorizationNeeded(instructor, "b");
 
-        verify(notificationEmailSender, times(2)).sendHtml(any(), anyString(), anyString(), anyString());
+        verify(notificationEmailSender, times(2)).sendHtmlLater(any(), anyString(), anyString(), anyString());
     }
 
     @Test
     public void testNotifyReauthorizationNeededIgnoresAMissingInstructor() {
         service.notifyReauthorizationNeeded(null, "a");
 
-        verify(notificationEmailSender, never()).sendHtml(any(), anyString(), anyString(), anyString());
+        verify(notificationEmailSender, never()).sendHtmlLater(any(), anyString(), anyString(), anyString());
+    }
+
+    // two failures at once (e.g. two students) send one email, even before the first is sent
+    @Test
+    public void testNotifyReauthorizationNeededSendsOneEmailWhileTheFirstIsStillSending() {
+        CompletableFuture<Boolean> stillSending = new CompletableFuture<>();
+        when(notificationEmailSender.sendHtmlLater(any(), anyString(), anyString(), anyString())).thenReturn(stillSending);
+
+        service.notifyReauthorizationNeeded(instructor, "a");
+        service.notifyReauthorizationNeeded(instructor, "b");
+
+        verify(notificationEmailSender, times(1)).sendHtmlLater(any(), anyString(), anyString(), anyString());
     }
 
 }

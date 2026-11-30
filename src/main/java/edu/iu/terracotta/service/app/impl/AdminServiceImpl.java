@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import org.apache.commons.collections4.CollectionUtils;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
 import edu.iu.terracotta.connectors.generic.dao.model.lms.LmsCourse;
@@ -37,8 +39,13 @@ public class AdminServiceImpl implements AdminService {
     private final PlatformDeploymentRepository platformDeploymentRepository;
     private final ApiClientImpl apiClient;
 
+    // in the background, in a transaction of its own: it edits every Terracotta assignment in
+    // every course of every instructor on the platform, which can take far longer than a request
+    // may. The endpoint answers 202 Accepted straight away, and the log says when it's done.
+    @Async
     @Override
     @Deprecated
+    @Transactional
     public void resyncTargetUris(long platformDeploymentId, String tokenOverride) throws ApiException, DataServiceException, ConnectionException, IOException {
         log.info("Starting assignment LTI Target Link URI update in the LMS for deployment ID: [{}]", platformDeploymentId);
 
