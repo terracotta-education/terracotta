@@ -1,6 +1,6 @@
 package edu.iu.terracotta.connectors.brightspace.io.net.impl;
 
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotNull;
 
 import edu.iu.terracotta.connectors.brightspace.io.exception.InvalidOauthTokenException;
 import edu.iu.terracotta.connectors.brightspace.io.net.RestClient;
