@@ -173,6 +173,12 @@
             <artifactId>canvas-api</artifactId>
             <version>${canvas-api.version}</version>
         </dependency>
+        <!-- the @NotNull annotations in the connectors; canvas-api still brings in the old
+             javax.validation API for its own classes. Version managed by Spring Boot -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
 
         <!-- OAuth -->
         <dependency>
