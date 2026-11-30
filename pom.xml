@@ -173,6 +173,20 @@
             <groupId>edu.ksu.canvas</groupId>
             <artifactId>canvas-api</artifactId>
             <version>${canvas-api.version}</version>
+            <exclusions>
+                <!-- the old javax.validation API: canvas-api only puts its annotations on a few
+                     classes and never calls it, and annotations whose classes are missing are
+                     ignored at runtime -->
+                <exclusion>
+                    <groupId>javax.validation</groupId>
+                    <artifactId>validation-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- the @NotNull annotations in the connectors. Version managed by Spring Boot -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
         </dependency>
 
         <!-- OAuth -->
