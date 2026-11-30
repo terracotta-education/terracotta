@@ -9,6 +9,14 @@ ignore:
         reason: Not exploitable here, and no fixed version exists; JAXB only parses Hibernate's own mapping files, never XML from users.
         expires: 2027-04-22T00:00:00.000Z
         created: 2026-10-22T00:00:00.000Z
+  # the only fixed version is the 4.0.0-M1 milestone. The flaw needs a JVM with a SecurityManager,
+  # which JDK 24 removed for good (JEP 486), and Terracotta runs on Java 25. Look again when this
+  # expires or a 4.0.0 release is out.
+  SNYK-JAVA-JAKARTAVALIDATION-20936881:
+    - '*':
+        reason: Not exploitable here, and the only fix is a milestone; it needs a SecurityManager, which Java 24 and later (Terracotta runs on 25) don't have.
+        expires: 2027-05-30T00:00:00.000Z
+        created: 2026-11-30T00:00:00.000Z
 exclude:
   global:
     # Snyk Code: tests hold made-up credentials and temp file paths on purpose

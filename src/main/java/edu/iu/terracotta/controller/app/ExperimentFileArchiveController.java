@@ -7,10 +7,10 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import edu.iu.terracotta.connectors.generic.dao.model.SecuredInfo;
 import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorException;
@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
  * File archive status across an experiment's assignments, for pages that cover more than one
  * assignment (the experiment's components page).
  */
-@Controller
+@RestController
 @RequiredArgsConstructor
 @RequestMapping(value = ExperimentFileArchiveController.REQUEST_ROOT, produces = MediaType.APPLICATION_JSON_VALUE)
 public class ExperimentFileArchiveController {

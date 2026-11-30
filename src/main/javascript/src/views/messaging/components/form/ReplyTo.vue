@@ -53,6 +53,7 @@ import {
 
 import Swal from "sweetalert2";
 import { initValidations } from "@/helpers/messaging/validation.js";
+import { isEmail } from "@/helpers/is-email.js";
 
 defineOptions({
   name: "ReplyTo"
@@ -108,7 +109,7 @@ const errorMessages = computed(() => {
 });
 
 const validateEmail = email => {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  return isEmail(email);
 };
 
 const resetValidation = () => {

@@ -532,7 +532,7 @@ const updateCalculatedGrade = () => {
   currentAttempt.value.calculatedGrade.grade = 0;
   Object.values(currentAttempt.value.questionScoreMap || {})
     .filter(v => v !== null)
-    .filter(v => !isNaN(Number(v)))
+    .filter(v => !Number.isNaN(Number(v)))
     .forEach(v => { currentAttempt.value.calculatedGrade.grade += Number(v); });
 };
 

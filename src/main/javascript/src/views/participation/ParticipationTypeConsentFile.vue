@@ -141,7 +141,11 @@ const onNewUpload = isNewUpload => {
 
 const onDisplayFile = showFile => {
   if (showFile) {
-    void getPdfForDisplay();
+    // a file that can't be read just isn't previewed
+    getPdfForDisplay().catch(error => {
+      console.error("ParticipationTypeConsentFile/getPdfForDisplay | catch", error);
+      pdfFileDisplay.value = null;
+    });
   } else {
     pdfFileDisplay.value = null;
   }
@@ -158,8 +162,8 @@ const getPdfForDisplay = async () => {
         reader.onload = () =>
           resolve(reader.result);
 
-        reader.onerror = error =>
-          reject(error);
+        reader.onerror = () =>
+          reject(reader.error ?? new Error("Couldn't read the consent file"));
       }
     );
 
