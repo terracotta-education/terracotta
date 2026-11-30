@@ -22,6 +22,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -43,9 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import edu.iu.terracotta.connectors.generic.dao.model.lti.ags.LineItem;
 import edu.iu.terracotta.base.BaseTest;
-import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
 import edu.iu.terracotta.connectors.generic.dao.model.lms.LmsSubmission;
-import edu.iu.terracotta.connectors.generic.dao.model.lti.enums.LtiAgsScope;
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.connectors.generic.exceptions.ConnectionException;
 import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorException;
@@ -115,6 +114,7 @@ public class SubmissionServiceImplTest extends BaseTest {
             submissionCommentService,
             assessmentSubmissionService,
             advantageAgsService,
+            lmsGradeSyncAsyncService,
             caliperService,
             apiJwtService,
             integrationTokenService,
@@ -498,15 +498,15 @@ public class SubmissionServiceImplTest extends BaseTest {
         submissionService.updateSubmissions(map, false);
 
         verify(submissionRepository).save(submission);
-        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+        // sent in the background once the transaction commits, not as part of the request
+        verify(lmsGradeSyncAsyncService).sendLater(submission, false);
+        verify(advantageAgsService, never()).postScore(any(), any(), any(), any(), any());
     }
 
     @Test
-    public void testUpdateSubmissionsThrowsWhenLineItemNotFound() {
+    public void testSendGradeThrowsWhenLineItemNotFound() {
         // no assignment.getResourceLinkId() stub, so it won't match the default lineItem's resourceLinkId
-        Map<Submission, SubmissionDto> map = Map.of(submission, submissionDto);
-
-        DataServiceException ex = assertThrows(DataServiceException.class, () -> submissionService.updateSubmissions(map, false));
+        DataServiceException ex = assertThrows(DataServiceException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
         assertTrue(ex.getMessage().contains("Error 136"));
     }
 
@@ -621,7 +621,17 @@ public class SubmissionServiceImplTest extends BaseTest {
 
         verify(submissionRepository).saveAndFlush(submission);
         verify(caliperService).sendAssignmentSubmitted(submission, securedInfo);
-        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+        verify(lmsGradeSyncAsyncService).sendLater(submission, false);
+        verify(advantageAgsService, never()).postScore(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testFinalizeAndGradeDoesntSendAGradeItRejected() {
+        when(securedInfo.getLockAt()).thenReturn(new Timestamp(0L));
+
+        assertThrows(AssignmentDatesException.class, () -> submissionService.finalizeAndGrade(1L, securedInfo, false));
+
+        verifyNoInteractions(lmsGradeSyncAsyncService);
     }
 
     @Test
@@ -816,34 +826,6 @@ public class SubmissionServiceImplTest extends BaseTest {
 
         assertEquals(2, result.size());
         verify(apiClient, times(2)).listSubmissions(eq(ltiUserEntity), anyString(), eq("course1"));
-    }
-
-    // sendSubmissionGradesToLmsWithLti (multi-submission overload, verifies token caching)
-
-    @Test
-    public void testSendSubmissionGradesToLmsWithLtiCachesTokensPerPlatformDeployment() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
-        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
-
-        submissionService.sendSubmissionGradesToLmsWithLti(List.of(submission, submission), false);
-
-        verify(advantageAgsService, times(1)).getToken(eq(LtiAgsScope.SCORES), any(PlatformDeployment.class));
-        verify(advantageAgsService, times(1)).getToken(eq(LtiAgsScope.RESULTS), any(PlatformDeployment.class));
-        verify(advantageAgsService, times(2)).postScore(any(), any(), any(), eq("1"), any());
-    }
-
-    // the AGS line item an assignment's grades go to: saved on the assignment, so a grade
-    // doesn't list every line item in the course first
-
-    @Test
-    public void testSendGradeUsesTheSavedLineItem() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
-        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
-        when(assignment.getLmsLineItemId()).thenReturn("https://canvas.example.com/api/lti/courses/1/line_items/7");
-        when(assignment.getLmsLineItemResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
-
-        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
-
-        verify(advantageAgsService, never()).getLineItems(any(), any());
-        verify(advantageAgsService).postScore(any(), any(), any(), eq("https://canvas.example.com/api/lti/courses/1/line_items/7"), any());
     }
 
     @Test

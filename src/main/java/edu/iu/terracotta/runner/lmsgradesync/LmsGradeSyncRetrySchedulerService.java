@@ -19,8 +19,8 @@ public interface LmsGradeSyncRetrySchedulerService {
     void schedule(long submissionId, boolean student);
 
     /**
-     * Sends the grade again. Throws when it fails on the connection again, so the task tries
-     * once more later; any other failure can't be fixed by trying again and is only logged.
+     * Sends the grade again (see LmsGradeSyncSender). Throws when it fails on the connection
+     * again, so the task tries once more later.
      */
     void retry(LmsGradeSyncRetry retry) throws ConnectionException, IOException;
 

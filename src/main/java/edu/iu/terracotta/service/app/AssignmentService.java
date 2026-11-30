@@ -90,7 +90,7 @@ public interface AssignmentService {
     void deleteById(Long id, SecuredInfo securedInfo) throws EmptyResultDataAccessException, AssignmentNotEditedException, ApiException, TerracottaConnectorException;
     boolean assignmentBelongsToExperimentAndExposure(Long experimentId, Long exposureId, Long assignmentId);
     boolean assignmentBelongsToExperiment(Long experimentId, Long assignmentId);
-    void sendAssignmentGradeToLms(Assignment assignment) throws ConnectionException, DataServiceException, IOException, ApiException, TerracottaConnectorException;
+    void sendAssignmentGradeToLms(Assignment assignment);
     ResponseEntity<Object> launchAssignment(Long experimentId, SecuredInfo securedInfo)
             throws AssessmentNotMatchingException, ParticipantNotUpdatedException, AssignmentDatesException, DataServiceException,
                     IOException, GroupNotMatchingException, ParticipantNotMatchingException, ConnectionException, AssignmentAttemptException, AssignmentNotMatchingException,

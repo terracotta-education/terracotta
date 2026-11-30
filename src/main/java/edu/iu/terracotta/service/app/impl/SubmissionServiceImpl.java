@@ -60,6 +60,7 @@ import edu.iu.terracotta.service.app.AssessmentSubmissionService;
 import edu.iu.terracotta.service.app.QuestionSubmissionService;
 import edu.iu.terracotta.service.app.SubmissionCommentService;
 import edu.iu.terracotta.service.app.SubmissionService;
+import edu.iu.terracotta.service.app.async.LmsGradeSyncAsyncService;
 import edu.iu.terracotta.service.app.integrations.IntegrationLaunchService;
 import edu.iu.terracotta.service.app.integrations.IntegrationTokenService;
 import edu.iu.terracotta.service.caliper.CaliperService;
@@ -121,6 +122,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final SubmissionCommentService submissionCommentService;
     private final AssessmentSubmissionService assessmentSubmissionService;
     private final AdvantageAgsService advantageAgsService;
+    private final LmsGradeSyncAsyncService lmsGradeSyncAsyncService;
     private final CaliperService caliperService;
     private final ApiJwtService apiJwtService;
     private final IntegrationTokenService integrationTokenService;
@@ -258,7 +260,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         // only submit to LMS once after all submissions have been saved
         Submission submissionToSend = map.keySet().iterator().next();
         log.info("Sending updated grade to LMS for assessment ID: [{}] and participant ID: [{}]", submissionToSend.getAssessment().getAssessmentId(), submissionToSend.getParticipant().getParticipantId());
-        sendSubmissionGradeToLmsWithLti(submissionToSend, student);
+        lmsGradeSyncAsyncService.sendLater(submissionToSend, student);
     }
 
     @Override
@@ -445,7 +447,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (datesAllowed(submission.get().getDateSubmitted(), securedInfo)) {
             saveAndFlush(assessmentSubmissionService.gradeSubmission(submission.get(), new RegradeDetails()));
             caliperService.sendAssignmentSubmitted(submission.get(), securedInfo);
-            sendSubmissionGradeToLmsWithLti(submission.get(), student);
+            lmsGradeSyncAsyncService.sendLater(submission.get(), student);
         } else {
             throw new AssignmentDatesException("Error 128: LMS Assignment is locked, we can not generate/grade a submission with a date later than the lock date");
         }
@@ -538,33 +540,6 @@ public class SubmissionServiceImpl implements SubmissionService {
         LtiToken ltiTokenResults = advantageAgsService.getToken(LtiAgsScope.RESULTS, platformDeployment);
 
         sendSubmissionGradeToLmsWithLti(submission, studentSubmission, ltiTokenScore, ltiTokenResults);
-    }
-
-    @Override
-    public void sendSubmissionGradesToLmsWithLti(List<Submission> submissions, boolean studentSubmission) throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
-        Map<Long, LtiToken> scoreTokensByPlatformDeploymentId = new HashMap<>();
-        Map<Long, LtiToken> resultsTokensByPlatformDeploymentId = new HashMap<>();
-
-        for (Submission submission : submissions) {
-            PlatformDeployment platformDeployment = submission.getAssessment().getTreatment().getAssignment().getExposure().getExperiment().getPlatformDeployment();
-            long platformDeploymentId = platformDeployment.getKeyId();
-
-            LtiToken ltiTokenScore = scoreTokensByPlatformDeploymentId.get(platformDeploymentId);
-
-            if (ltiTokenScore == null) {
-                ltiTokenScore = advantageAgsService.getToken(LtiAgsScope.SCORES, platformDeployment);
-                scoreTokensByPlatformDeploymentId.put(platformDeploymentId, ltiTokenScore);
-            }
-
-            LtiToken ltiTokenResults = resultsTokensByPlatformDeploymentId.get(platformDeploymentId);
-
-            if (ltiTokenResults == null) {
-                ltiTokenResults = advantageAgsService.getToken(LtiAgsScope.RESULTS, platformDeployment);
-                resultsTokensByPlatformDeploymentId.put(platformDeploymentId, ltiTokenResults);
-            }
-
-            sendSubmissionGradeToLmsWithLti(submission, studentSubmission, ltiTokenScore, ltiTokenResults);
-        }
     }
 
     private void sendSubmissionGradeToLmsWithLti(Submission submission, boolean studentSubmission, LtiToken ltiTokenScore, LtiToken ltiTokenResults) throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {

@@ -122,6 +122,7 @@ public class AssignmentServiceImplTest extends BaseTest {
                 lmsUtils,
                 participantService,
                 submissionService,
+                lmsGradeSyncAsyncService,
                 apiClient
             )
         );
@@ -581,7 +582,7 @@ public class AssignmentServiceImplTest extends BaseTest {
 
         assignmentService.sendAssignmentGradeToLms(assignment);
 
-        verify(submissionService).sendSubmissionGradesToLmsWithLti(List.of(submission), false);
+        verify(lmsGradeSyncAsyncService).sendLater(List.of(submission), false);
     }
 
     @Test
@@ -753,7 +754,7 @@ public class AssignmentServiceImplTest extends BaseTest {
         Assignment retVal = assignmentService.restoreAssignmentInLms(assignment);
 
         assertEquals(assignment, retVal);
-        verify(submissionService).sendSubmissionGradesToLmsWithLti(Collections.emptyList(), false);
+        verify(lmsGradeSyncAsyncService).sendLater(Collections.emptyList(), false);
     }
 
     @Test
@@ -763,18 +764,7 @@ public class AssignmentServiceImplTest extends BaseTest {
 
         assignmentService.restoreAssignmentInLms(assignment);
 
-        verify(submissionService, never()).sendSubmissionGradesToLmsWithLti(anyList(), anyBoolean());
-    }
-
-    @Test
-    public void testRestoreAssignmentInLmsGradeSendExceptionIsCaught() throws Exception {
-        when(apiClient.restoreAssignment(any(Assignment.class))).thenReturn(lmsAssignment);
-        when(submissionRepository.findByAssessment_Treatment_Assignment_AssignmentId(anyLong())).thenReturn(Collections.emptyList());
-        doThrow(new ApiException("lms error")).when(submissionService).sendSubmissionGradesToLmsWithLti(anyList(), anyBoolean());
-
-        Assignment retVal = assignmentService.restoreAssignmentInLms(assignment);
-
-        assertEquals(assignment, retVal);
+        verify(lmsGradeSyncAsyncService, never()).sendLater(anyList(), anyBoolean());
     }
 
     @Test
