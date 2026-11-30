@@ -7,3 +7,5 @@ export * from "./date-time";
 export * from "./sanitize-html";
 export * from "./experiment-resume";
 export * from "./sort";
+export * from "./is-email";
+export * from "./is-url";

@@ -1,6 +1,6 @@
 import dayjs from "@/plugins/dayjs";
 
-export var validations = {
+export const validations = {
   hasErrors: false,
   container: {
     hasErrors: false,

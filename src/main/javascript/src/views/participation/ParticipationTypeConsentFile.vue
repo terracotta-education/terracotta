@@ -158,8 +158,8 @@ const getPdfForDisplay = async () => {
         reader.onload = () =>
           resolve(reader.result);
 
-        reader.onerror = error =>
-          reject(error);
+        reader.onerror = () =>
+          reject(reader.error ?? new Error("Couldn't read the consent file"));
       }
     );
 
