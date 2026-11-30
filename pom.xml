@@ -49,6 +49,7 @@
         <node.version>v26.13.0</node.version>
         <npm.version>11.20.0</npm.version>
         <opencsv.version>5.12.0</opencsv.version>
+        <springdoc.version>3.2.0</springdoc.version>
         <!-- override spring-boot-starter-parent's managed 11.0.24 - fixes several critical/high
              CVEs (auth bypass, security constraint bypass) found via OWASP dependency-check;
              see https://tomcat.apache.org/security-11.html -->
@@ -246,6 +247,12 @@
             <groupId>com.github.kagkarlsson</groupId>
             <artifactId>db-scheduler-spring-boot-4-starter</artifactId>
             <version>${db-scheduler.version}</version>
+        </dependency>
+        <!-- OpenAPI description and Swagger UI for the REST API, served under /config (admin login) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
     </dependencies>
 
