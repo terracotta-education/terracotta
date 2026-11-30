@@ -5,9 +5,9 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.LtiUserEntity;
 import edu.iu.terracotta.connectors.generic.dao.model.SecuredInfo;
@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
  * Lets the authorization page in the LMS frame learn when the instructor has finished authorizing
  * Terracotta in the separate window it opened, since that window can't reliably message the frame.
  */
-@Controller
+@RestController
 @RequiredArgsConstructor
 @RequestMapping(value = LmsAuthorizationController.REQUEST_ROOT, produces = MediaType.APPLICATION_JSON_VALUE)
 public class LmsAuthorizationController {
