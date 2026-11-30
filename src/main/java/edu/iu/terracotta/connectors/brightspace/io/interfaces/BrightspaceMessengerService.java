@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-import javax.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotNull;
 
 import edu.iu.terracotta.connectors.brightspace.io.exception.InvalidOauthTokenException;
 import edu.iu.terracotta.connectors.brightspace.io.net.model.Response;

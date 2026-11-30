@@ -23,10 +23,10 @@ var status = {
   }
 };
 
-export var attachment = status.attachment;
-export var message = status.message;
+export const attachment = status.attachment;
+export const message = status.message;
 
-export var editableMessageStatuses = [
+export const editableMessageStatuses = [
   message.copied,
   message.created,
   message.disabled,

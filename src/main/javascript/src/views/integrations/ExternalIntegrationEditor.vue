@@ -177,7 +177,7 @@ import {
 
 import { integrations as integrationsModule } from "@/store/integrations/integrations.module";
 import { configuration as configurationModule } from "@/store/configuration.module";
-import { sanitizeHtml } from "@/helpers";
+import { isUrl, sanitizeHtml } from "@/helpers";
 
 defineOptions({
   name: "ExternalIntegrationEditor"
@@ -202,24 +202,6 @@ const emit = defineEmits([
 const integrationsStore = integrationsModule();
 const configurationStore = configurationModule();
 
-// two ReDoS-prone nested-quantifier shapes fixed here (both catastrophic backtracking on a
-// crafted long non-matching input):
-// - the path segment was "(\/[-a-z\d%_.~+]*)*" - flattened to a single quantified character
-//   class (still allows "/", so consecutive/empty segments like "//" still match)
-// - each hostname label was "[a-z\d]([a-z\d-]*[a-z\d])*" - the inner "[a-z\d-]*" overlaps
-//   with the outer repeated group, ambiguous the same way. Rewritten with an explicit length
-//   bound (61 - the max middle-of-label length per the real DNS 63-char label limit) instead
-//   of an unbounded inner "*", which caps backtracking to a constant per label. Matches the
-//   exact same strings, including consecutive hyphens (e.g. punycode "xn--..." labels).
-const URL_PATTERN = new RegExp(
-  String.raw`^(https?:\/\/)?` +
-    String.raw`(([a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,}|` +
-    String.raw`((\d{1,3}\.){3}\d{1,3}))` +
-    String.raw`(\:\d+)?[\/\-a-z\d%_.~+]*` +
-    String.raw`(\?[;&a-z\d%_.~+=-]*)?` +
-    String.raw`(\#[-a-z\d_]*)?$`,
-  "i"
-);
 
 const showCopied = ref(false);
 const integrationQuestion = ref(null);
@@ -366,7 +348,7 @@ const returnUrl = computed(() => {
 const launchUrlValid = computed(() => {
   return Boolean(
     launchUrl.value &&
-      URL_PATTERN.test(launchUrl.value) &&
+      isUrl(launchUrl.value) &&
       isIframeUrlValid.value
   );
 });
@@ -400,7 +382,7 @@ const previewLaunchUrl = computed(() => {
 const textRules = computed(() => {
   return [
     value =>
-      URL_PATTERN.test(value) ||
+      isUrl(value) ||
       "Invalid URL. Please check the format and try again."
   ];
 });

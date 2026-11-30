@@ -9,3 +9,12 @@ ignore:
         reason: Build-time only, matching our own file patterns; not shipped to browsers, and no fixed version exists.
         expires: 2027-04-22T00:00:00.000Z
         created: 2026-10-22T00:00:00.000Z
+  # published 2026-11-30, and the fix is merged in picomatch but not released yet (4.0.7 is the
+  # latest). It only matters when the names being matched come from an attacker; here it runs
+  # in the build tools (Vite, and vue-router's build plugins), matching our own source files,
+  # and isn't in the bundle browsers load. Short expiry: upgrade once a fixed release is out.
+  SNYK-JS-PICOMATCH-23050693:
+    - '*':
+        reason: Build-time only, matching our own file names; not shipped to browsers, and the fix isn't released yet.
+        expires: 2026-12-31T00:00:00.000Z
+        created: 2026-11-30T00:00:00.000Z

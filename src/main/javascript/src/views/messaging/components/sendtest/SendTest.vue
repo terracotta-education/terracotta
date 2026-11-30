@@ -130,6 +130,7 @@ import {
 
 import { validations } from "@/helpers/messaging/validation.js";
 import { deleteAttributesFromElement } from "@/helpers/ui-utils.js";
+import { isEmail } from "@/helpers/is-email.js";
 
 import { container as messagingMessageContainerModule } from "@/store/messaging/container.module";
 import { message as messagingMessageModule } from "@/store/messaging/message.module";
@@ -214,10 +215,7 @@ const html = computed(() => {
 });
 
 const isValidEmail = computed(() => {
-  return Boolean(
-    to.value &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.value)
-  );
+  return isEmail(to.value);
 });
 
 const sendMessage = async () => {
