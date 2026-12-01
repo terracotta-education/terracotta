@@ -284,6 +284,24 @@ describe("ExperimentSummary", () => {
     ).toBe(0);
   });
 
+  it("keeps a saved alert on the first tab and clears it when switching tabs", async () => {
+    alertModule().success("Message saved successfully");
+
+    const wrapper = mountSummary();
+
+    await vi.waitFor(() => {
+      expect(
+        wrapper.findComponent({ name: "ExperimentAssignments" }).exists()
+      ).toBe(true);
+    });
+
+    expect(alertModule().alertMessage).toBe("Message saved successfully");
+
+    await switchTab(wrapper, "status");
+
+    expect(alertModule().hasAlert).toBe(false);
+  });
+
   it("shows the new-submissions alerts above the exposure sets on the components tab", async () => {
     const wrapper = mountSummary();
 
