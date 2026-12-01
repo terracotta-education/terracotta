@@ -1463,6 +1463,14 @@ onBeforeUnmount(() => {
         border-bottom: 2px solid rgba(0, 0, 0, 0.4);
       }
 
+      // _tables.scss gives the last row of every .v-data-table-alt table 8px of bottom
+      // padding (!important). When the last component is expanded, that row is its
+      // treatments row, so the padding showed up under its last treatment and made it look
+      // taller than the treatments in every other component.
+      &.v-data-table__tr--expanded:last-child:not(.expanded-row--mobile) > td {
+        padding-bottom: 0 !important;
+      }
+
       // vertical-centering padding for the LAST assignment row's own content -
       // same reasoning as the :first-child rule above, but deliberately keyed off
       // the .assignment-row--last class (set by row-props from the last index in
