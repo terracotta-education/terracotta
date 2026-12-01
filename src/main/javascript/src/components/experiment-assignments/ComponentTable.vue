@@ -1264,6 +1264,13 @@ onBeforeUnmount(() => {
     border: none !important;
     border-radius: 0 !important;
     background-color: map.get($grey, "lightest") !important;
+    // Vuetify makes every table wrapper a scroll container (overflow: auto). The rows here
+    // have fractional heights, and on some displays the content rounds up a pixel past
+    // the wrapper, which showed a scrollbar and let the treatments scroll by that pixel.
+    // This table never needs its own scrolling: the components table around it already
+    // scrolls sideways when it's too wide. Mobile sets overflow: hidden below for its
+    // rounded corners, and that rule still wins there.
+    overflow: visible;
     > table {
       padding-top: 0px !important;
     }
