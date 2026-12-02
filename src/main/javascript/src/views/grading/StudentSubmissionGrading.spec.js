@@ -325,12 +325,15 @@ describe("StudentSubmissionGrading", () => {
     expect(wrapper.text()).toContain("Unsaved Changes");
   });
 
-  it("saveExit persists submission + question scores and reports the step", async () => {
+  it("saveExit persists submission + question scores and reports the changed attempt", async () => {
     const wrapper = mount();
     await flushPromises();
     await wrapper.vm.$nextTick();
     await flushPromises();
     await wrapper.vm.$nextTick();
+
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    await wrapper.find('input[name="questionPoints"]').setValue(3);
 
     const reportStepSpy = vi.spyOn(apiModule(), "reportStep");
 
@@ -359,6 +362,25 @@ describe("StudentSubmissionGrading", () => {
       step: "student_submission",
       parameters: { submissionIds: "900" }
     });
+    // each report regrades its attempt and sends the student's grade to the LMS, so the attempt
+    // that wasn't changed isn't reported
+    expect(reportStepSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("saveExit reports no attempt when nothing changed", async () => {
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+
+    const reportStepSpy = vi.spyOn(apiModule(), "reportStep");
+
+    await wrapper.vm.saveExit();
+    await flushPromises();
+
+    expect(submissionService.updateSubmissions).toHaveBeenCalled();
+    expect(reportStepSpy).not.toHaveBeenCalled();
   });
 
   it("covers the page with the standard loading overlay while saving", async () => {

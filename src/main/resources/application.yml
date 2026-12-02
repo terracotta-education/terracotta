@@ -474,6 +474,14 @@ lms:
           rate: 5
   grade:
     sync:
+      # a student's grade is sent once for a burst of changes to it (saving one student on the
+      # grading page reports each of their attempts): quiet.milliseconds after the last change,
+      # and at most max.wait.milliseconds after the first
+      quiet:
+        milliseconds: 2000
+      max:
+        wait:
+          milliseconds: 10000
       retry:
         enabled: true
         delay:

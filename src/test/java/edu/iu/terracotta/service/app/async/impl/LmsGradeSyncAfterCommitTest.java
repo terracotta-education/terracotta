@@ -2,6 +2,7 @@ package edu.iu.terracotta.service.app.async.impl;
 
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -28,6 +29,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import edu.iu.Terracotta;
+import edu.iu.terracotta.dao.entity.Assessment;
+import edu.iu.terracotta.dao.entity.Participant;
 import edu.iu.terracotta.dao.entity.Submission;
 import edu.iu.terracotta.service.app.LmsGradeSyncSender;
 import edu.iu.terracotta.service.app.async.LmsGradeSyncAsyncService;
@@ -92,8 +95,19 @@ class LmsGradeSyncAfterCommitTest {
     }
 
     private static Submission submission(long id) {
+        return submission(id, id);
+    }
+
+    // one of a student's attempts: the participant's ID, with assessment 7
+    private static Submission submission(long id, long participantId) {
         Submission submission = mock(Submission.class);
+        Participant participant = mock(Participant.class);
+        Assessment assessment = mock(Assessment.class);
         when(submission.getSubmissionId()).thenReturn(id);
+        when(submission.getParticipant()).thenReturn(participant);
+        when(submission.getAssessment()).thenReturn(assessment);
+        when(participant.getParticipantId()).thenReturn(participantId);
+        when(assessment.getAssessmentId()).thenReturn(7L);
 
         return submission;
     }
@@ -128,6 +142,20 @@ class LmsGradeSyncAfterCommitTest {
         });
 
         verify(lmsGradeSyncSender, after(1000).never()).send(anyLong(), anyBoolean());
+    }
+
+    // saving one student on the grading page: the submissions update and each attempt's report
+    // all queue a send, and the student's grade goes to the LMS once
+    @Test
+    void testSendsAStudentsGradeOnceForChangesInSeparateTransactions() throws Exception {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        transaction.executeWithoutResult(status -> lmsGradeSyncAsyncService.sendLater(submission(358L, 1347L), false));
+        transaction.executeWithoutResult(status -> lmsGradeSyncAsyncService.sendLater(submission(358L, 1347L), false));
+        transaction.executeWithoutResult(status -> lmsGradeSyncAsyncService.sendLater(submission(326L, 1347L), false));
+
+        verify(lmsGradeSyncSender, timeout(5000)).send(anyLong(), eq(false));
+        verify(lmsGradeSyncSender, after(3000).times(1)).send(anyLong(), anyBoolean());
     }
 
     @Test

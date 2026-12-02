@@ -28,16 +28,20 @@ public class LmsGradeSyncAsyncServiceImpl implements LmsGradeSyncAsyncService {
 
     @Override
     public void sendLater(Collection<Submission> submissions, boolean student) {
-        List<Long> submissionIds = submissions.stream()
-            .map(Submission::getSubmissionId)
+        List<LmsGradeSyncEvent.Grade> grades = submissions.stream()
+            .map(submission -> new LmsGradeSyncEvent.Grade(
+                submission.getSubmissionId(),
+                submission.getParticipant().getParticipantId(),
+                submission.getAssessment().getAssessmentId()
+            ))
             .distinct()
             .toList();
 
-        if (submissionIds.isEmpty()) {
+        if (grades.isEmpty()) {
             return;
         }
 
-        applicationEventPublisher.publishEvent(new LmsGradeSyncEvent(submissionIds, student));
+        applicationEventPublisher.publishEvent(new LmsGradeSyncEvent(grades, student));
     }
 
 }
