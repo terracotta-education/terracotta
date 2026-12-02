@@ -38,6 +38,8 @@ import edu.iu.terracotta.utils.TextConstants;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import jakarta.persistence.EntityManager;
@@ -113,6 +115,10 @@ public class TreatmentServiceImpl implements TreatmentService {
     }
 
     @Override
+    // READ_COMMITTED: after waiting on the assignment lock below, the second of two overlapping
+    // requests must see what the first committed. Under REPEATABLE READ its reads would still come
+    // from the snapshot taken at its first read, before the wait
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public TreatmentDto postTreatment(TreatmentDto treatmentDto, long conditionId, SecuredInfo securedInfo) throws IdInPostException, DataServiceException, ExceedingLimitException, AssessmentNotMatchingException, TreatmentNotMatchingException {
         if (treatmentDto.getTreatmentId() != null) {
             throw new IdInPostException(TextConstants.ID_IN_POST_ERROR);
@@ -133,6 +139,9 @@ public class TreatmentServiceImpl implements TreatmentService {
             throw new DataServiceException(String.format(TextConstants.UNABLE_TO_CREATE_TREATMENT, ex.getMessage()), ex);
         }
 
+        // two creates for the same condition at once (a double click) would both pass limitToOne and
+        // both save one. The second now waits here for the first to commit, and limitToOne stops it
+        assignmentRepository.lockByAssignmentId(treatment.getAssignment().getAssignmentId());
         limitToOne(treatment.getAssignment().getAssignmentId(), conditionId);
         Treatment treatmentSaved = save(treatment);
 

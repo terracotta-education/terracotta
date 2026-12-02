@@ -1,5 +1,7 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -296,6 +298,23 @@ public class AnswerSubmissionServiceImplTest extends BaseTest {
 
         assertEquals(1, result.size());
         assertEquals("hi", result.get(0).getResponse());
+    }
+
+    // two answers to one question at once: the second waits on the question submission's row
+    // before checking for an existing answer
+    @Test
+    public void testPostAnswerSubmissionsLocksTheQuestionSubmissionBeforeCheckingForAnAnswer() throws Exception {
+        when(answerEssaySubmissionRepository.findByQuestionSubmission_QuestionSubmissionId(anyLong())).thenReturn(Collections.emptyList());
+        AnswerEssaySubmission saved = AnswerEssaySubmission.builder().answerEssaySubmissionId(2L).questionSubmission(questionSubmission).response("hi").build();
+        when(answerEssaySubmissionRepository.save(any(AnswerEssaySubmission.class))).thenReturn(saved);
+        AnswerSubmissionDto dto = AnswerSubmissionDto.builder().questionSubmissionId(UUID.randomUUID()).response("hi").build();
+
+        answerSubmissionService.postAnswerSubmissions(List.of(dto));
+
+        InOrder inOrder = inOrder(questionSubmissionRepository, answerEssaySubmissionRepository);
+        inOrder.verify(questionSubmissionRepository).lockByQuestionSubmissionId(anyLong());
+        inOrder.verify(answerEssaySubmissionRepository).findByQuestionSubmission_QuestionSubmissionId(anyLong());
+        inOrder.verify(answerEssaySubmissionRepository).save(any(AnswerEssaySubmission.class));
     }
 
     @Test
