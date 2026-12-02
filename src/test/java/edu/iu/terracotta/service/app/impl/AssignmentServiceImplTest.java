@@ -3,6 +3,7 @@ package edu.iu.terracotta.service.app.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -57,6 +58,7 @@ import edu.iu.terracotta.exceptions.IdInPostException;
 import edu.iu.terracotta.exceptions.MultipleAttemptsSettingsValidationException;
 import edu.iu.terracotta.exceptions.RevealResponsesSettingValidationException;
 import edu.iu.terracotta.exceptions.TitleValidationException;
+import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 import edu.iu.terracotta.utils.TextConstants;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -70,6 +72,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -108,6 +111,7 @@ public class AssignmentServiceImplTest extends BaseTest {
                 experimentRepository,
                 exposureRepository,
                 ltiContextRepository,
+                participantRepository,
                 ltiUserRepository,
                 platformDeploymentRepository,
                 submissionRepository,
@@ -122,6 +126,7 @@ public class AssignmentServiceImplTest extends BaseTest {
                 lmsUtils,
                 participantService,
                 submissionService,
+                lmsGradeSyncAsyncService,
                 apiClient
             )
         );
@@ -581,7 +586,7 @@ public class AssignmentServiceImplTest extends BaseTest {
 
         assignmentService.sendAssignmentGradeToLms(assignment);
 
-        verify(submissionService).sendSubmissionGradesToLmsWithLti(List.of(submission), false);
+        verify(lmsGradeSyncAsyncService).sendLater(List.of(submission), false);
     }
 
     @Test
@@ -631,6 +636,24 @@ public class AssignmentServiceImplTest extends BaseTest {
         verify(experimentRepository).markStarted(anyLong(), any(Timestamp.class));
         verify(experimentRepository, never()).save(experiment);
         verify(entityManager).refresh(experiment);
+    }
+
+    // two launches by one student at once: the second waits on the participant's row, so it finds
+    // the submission the first created instead of creating its own
+    @Test
+    public void testLaunchAssignmentLocksTheParticipantBeforeLookingForAnOpenSubmission() throws Exception {
+        when(participant.getParticipantId()).thenReturn(5L);
+        when(submissionRepository.findByParticipant_IdAndAssessment_AssessmentId(anyLong(), anyLong())).thenReturn(Collections.emptyList());
+        when(submissionService.datesAllowed(anyLong(), anyLong(), any(SecuredInfo.class))).thenReturn(true);
+        when(submissionService.createNewSubmission(any(Assessment.class), any(Participant.class), any(SecuredInfo.class))).thenReturn(submission);
+        when(submissionService.toDto(any(Submission.class), anyBoolean(), anyBoolean())).thenReturn(submissionDto);
+
+        assignmentService.launchAssignment(1L, securedInfo, false);
+
+        InOrder inOrder = inOrder(participantRepository, submissionRepository, submissionService);
+        inOrder.verify(participantRepository).lockByParticipantId(5L);
+        inOrder.verify(submissionRepository).findByParticipant_IdAndAssessment_AssessmentId(eq(5L), anyLong());
+        inOrder.verify(submissionService).createNewSubmission(any(Assessment.class), any(Participant.class), any(SecuredInfo.class));
     }
 
     @Test
@@ -753,7 +776,7 @@ public class AssignmentServiceImplTest extends BaseTest {
         Assignment retVal = assignmentService.restoreAssignmentInLms(assignment);
 
         assertEquals(assignment, retVal);
-        verify(submissionService).sendSubmissionGradesToLmsWithLti(Collections.emptyList(), false);
+        verify(lmsGradeSyncAsyncService).sendLater(Collections.emptyList(), false);
     }
 
     @Test
@@ -763,18 +786,7 @@ public class AssignmentServiceImplTest extends BaseTest {
 
         assignmentService.restoreAssignmentInLms(assignment);
 
-        verify(submissionService, never()).sendSubmissionGradesToLmsWithLti(anyList(), anyBoolean());
-    }
-
-    @Test
-    public void testRestoreAssignmentInLmsGradeSendExceptionIsCaught() throws Exception {
-        when(apiClient.restoreAssignment(any(Assignment.class))).thenReturn(lmsAssignment);
-        when(submissionRepository.findByAssessment_Treatment_Assignment_AssignmentId(anyLong())).thenReturn(Collections.emptyList());
-        doThrow(new ApiException("lms error")).when(submissionService).sendSubmissionGradesToLmsWithLti(anyList(), anyBoolean());
-
-        Assignment retVal = assignmentService.restoreAssignmentInLms(assignment);
-
-        assertEquals(assignment, retVal);
+        verify(lmsGradeSyncAsyncService, never()).sendLater(anyList(), anyBoolean());
     }
 
     @Test
@@ -966,21 +978,35 @@ public class AssignmentServiceImplTest extends BaseTest {
     }
 
     @Test
-    public void testDeleteAllFromExperimentNoAssignments() throws TerracottaConnectorException, ApiException, IOException {
-        when(assignmentRepository.findByExposure_Experiment_ExperimentId(anyLong())).thenReturn(Collections.emptyList());
+    public void testLmsDeletionsForExperimentCopiesWhatTheLmsDeleteNeeds() throws Exception {
+        when(assignment.getMetadata()).thenReturn("{\"brightspace\":true}");
 
-        assignmentService.deleteAllFromExperiment(1L, securedInfo);
+        List<LmsAssignmentDeletion> deletions = assignmentService.lmsDeletionsForExperiment(1L, securedInfo);
 
+        assertEquals(List.of(new LmsAssignmentDeletion(ltiUserEntity.getUserId(), "1", "1", ASSIGNMENT_TITLE, "{\"brightspace\":true}")), deletions);
+        // only collected: the deletes run in the background later
         verify(apiClient, never()).deleteAssignmentInLms(any(Assignment.class), anyString(), any(LtiUserEntity.class));
     }
 
     @Test
-    public void testDeleteAllFromExperimentLmsErrorIsCaught() throws ApiException, IOException, TerracottaConnectorException {
-        doThrow(new ApiException("failed")).when(apiClient).deleteAssignmentInLms(any(Assignment.class), anyString(), any(LtiUserEntity.class));
+    public void testLmsDeletionsForExperimentSkipsAssignmentsNotInTheLms() {
+        when(assignment.getLmsAssignmentId()).thenReturn(" ");
 
-        assignmentService.deleteAllFromExperiment(1L, securedInfo);
+        assertTrue(assignmentService.lmsDeletionsForExperiment(1L, securedInfo).isEmpty());
+    }
 
-        verify(apiClient).deleteAssignmentInLms(any(Assignment.class), anyString(), any(LtiUserEntity.class));
+    @Test
+    public void testLmsDeletionsForExperimentNoAssignments() {
+        when(assignmentRepository.findByExposure_Experiment_ExperimentId(anyLong())).thenReturn(Collections.emptyList());
+
+        assertTrue(assignmentService.lmsDeletionsForExperiment(1L, securedInfo).isEmpty());
+    }
+
+    @Test
+    public void testLmsDeletionsForExperimentWithoutTheInstructor() {
+        when(ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(anyString(), anyLong())).thenReturn(null);
+
+        assertTrue(assignmentService.lmsDeletionsForExperiment(1L, securedInfo).isEmpty());
     }
 
     @Test

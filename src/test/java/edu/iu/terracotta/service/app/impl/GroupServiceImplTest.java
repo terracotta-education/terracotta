@@ -1,5 +1,7 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -245,6 +247,18 @@ public class GroupServiceImplTest extends BaseTest {
         Exception exception = assertThrows(DataServiceException.class, () -> groupService.createAndAssignGroupsToConditionsAndExposures(1L, securedInfo, false));
 
         assertEquals("The experiment for the group does not exist", exception.getMessage());
+    }
+
+    // two calls at once: the second waits on the experiment's row before looking for groups
+    @Test
+    public void testCreateAndAssignGroupsLocksTheExperimentFirst() {
+        when(experimentRepository.findById(anyLong())).thenReturn(Optional.empty());
+
+        assertThrows(DataServiceException.class, () -> groupService.createAndAssignGroupsToConditionsAndExposures(1L, securedInfo, false));
+
+        InOrder inOrder = inOrder(experimentRepository);
+        inOrder.verify(experimentRepository).lockByExperimentId(1L);
+        inOrder.verify(experimentRepository).findById(1L);
     }
 
     @Test

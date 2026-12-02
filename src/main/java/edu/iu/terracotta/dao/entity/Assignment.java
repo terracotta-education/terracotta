@@ -51,6 +51,11 @@ public class Assignment extends UuidAwareEntity {
     private Float cumulativeScoringInitialPercentage;
     private String lmsAssignmentId;
     private String resourceLinkId;
+    // the AGS line item grades are posted to, saved the first time it's found, and the resource
+    // link it was found for: a different resourceLinkId means it has to be looked up again
+    @Column(length = 2048)
+    private String lmsLineItemId;
+    private String lmsLineItemResourceLinkId;
     private String title;
     private Integer assignmentOrder;
     private Integer numOfSubmissions; // if null, no multiple attempts allowed; if zero, then the number of submissions is unlimited

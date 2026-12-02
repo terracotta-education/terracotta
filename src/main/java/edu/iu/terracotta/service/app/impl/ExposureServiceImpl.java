@@ -24,6 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -109,8 +110,14 @@ public class ExposureServiceImpl implements ExposureService {
     }
 
     @Override
-    @Transactional
+    // READ_COMMITTED: after waiting on the experiment lock below, the second of two overlapping
+    // requests must see what the first committed. Under REPEATABLE READ its reads would still come
+    // from the snapshot taken at its first read, before the wait
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void createExposures(Long experimentId) throws DataServiceException, ExperimentStartedException {
+        // two calls at once (a double click on the design step) would both find no exposure sets and
+        // both create them. The second now waits here for the first to commit, then finds them
+        experimentRepository.lockByExperimentId(experimentId);
         Optional<Experiment> experiment = experimentRepository.findById(experimentId);
 
         if (experiment.isEmpty()) {

@@ -227,6 +227,31 @@ describe("ComponentTable", () => {
     });
   });
 
+  it("disables and marks busy only that condition's add-treatment controls while its create is in flight", async () => {
+    // condition 3 is the missing one; a create running for another assignment's
+    // condition 3 doesn't block it
+    mountTable(
+      [assignmentRow({ treatments: [completeTreatment(10, 1), completeTreatment(11, 2)] })],
+      { addingTreatmentKeys: ["2:3"] }
+    );
+
+    expect(wrapper.find(".treatment-add-box").attributes("disabled")).toBeUndefined();
+
+    await wrapper.setProps({ addingTreatmentKeys: ["1:3"] });
+
+    const addBox = wrapper.find(".treatment-add-box");
+    const link = wrapper.find(".treatment-add-link");
+
+    expect(addBox.attributes("disabled")).toBeDefined();
+    expect(addBox.attributes("aria-busy")).toBe("true");
+    expect(link.attributes("disabled")).toBeDefined();
+
+    await addBox.trigger("click");
+    await link.trigger("click");
+
+    expect(wrapper.emitted("add-treatment")).toBeFalsy();
+  });
+
   it("shows 'Treatment' instead of the condition name for a single-version row's add-treatment placeholder", () => {
     mountTable([
       assignmentRow({ treatments: [incompleteTreatment(10, 1)] })

@@ -7,11 +7,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.RejectedExecutionException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,7 +59,7 @@ public class NotificationEmailSenderTest {
         when(sesClientBuilder.build()).thenReturn(sesClient);
         when(sesClient.sendRawEmail(any(SendRawEmailRequest.class))).thenReturn(SendRawEmailResponse.builder().messageId("ses-id").build());
 
-        notificationEmailSender = new NotificationEmailSender(javaMailSender);
+        notificationEmailSender = new NotificationEmailSender(javaMailSender, Runnable::run);
         ReflectionTestUtils.setField(notificationEmailSender, "from", "no-reply@mail.terracotta.education");
         ReflectionTestUtils.setField(notificationEmailSender, "awsRegion", "us-east-2");
     }
@@ -100,6 +102,50 @@ public class NotificationEmailSenderTest {
         when(sesClient.sendRawEmail(any(SendRawEmailRequest.class))).thenThrow(new RuntimeException("SES down"));
 
         assertFalse(notificationEmailSender.sendHtml(recipient, "Subject", "<p>x</p>", "test"));
+    }
+
+    @Test
+    public void testSendHtmlLaterSendsInTheBackground() throws Exception {
+        when(recipient.getUserId()).thenReturn(7L);
+
+        assertTrue(notificationEmailSender.sendHtmlLater(recipient, "Subject", "<p>Body</p>", "test").get());
+
+        verify(sesClient).sendRawEmail(any(SendRawEmailRequest.class));
+    }
+
+    @Test
+    public void testSendHtmlLaterWithoutEmailSendsNothing() throws Exception {
+        when(recipient.getEmail()).thenReturn(" ");
+
+        assertFalse(notificationEmailSender.sendHtmlLater(recipient, "Subject", "<p>Body</p>", "test").get());
+        assertFalse(notificationEmailSender.sendHtmlLater(null, "Subject", "<p>Body</p>", "test").get());
+
+        verify(sesClient, never()).sendRawEmail(any(SendRawEmailRequest.class));
+    }
+
+    @Test
+    public void testSendHtmlLaterWhenThePoolIsFullSendsNothing() throws Exception {
+        NotificationEmailSender full = new NotificationEmailSender(javaMailSender, runnable -> { throw new RejectedExecutionException("full"); });
+
+        assertFalse(full.sendHtmlLater(recipient, "Subject", "<p>Body</p>", "test").get());
+    }
+
+    @Test
+    public void testSendsReuseOneSesClientAndCloseItOnShutdown() {
+        notificationEmailSender.sendHtml(recipient, "One", "<p>1</p>", "test");
+        notificationEmailSender.sendHtml(recipient, "Two", "<p>2</p>", "test");
+
+        sesClientStatic.verify(SesClient::builder, times(1));
+
+        notificationEmailSender.closeSesClient();
+        verify(sesClient).close();
+    }
+
+    @Test
+    public void testShutdownBeforeAnyEmailDoesNothing() {
+        notificationEmailSender.closeSesClient();
+
+        verify(sesClient, never()).close();
     }
 
     @Test

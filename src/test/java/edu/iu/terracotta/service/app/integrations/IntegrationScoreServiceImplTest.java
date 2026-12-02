@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
@@ -22,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.MockitoAnnotations;
 
+import edu.iu.terracotta.dao.entity.Submission;
 import edu.iu.terracotta.base.BaseTest;
 import edu.iu.terracotta.dao.entity.Question;
 import edu.iu.terracotta.dao.entity.QuestionSubmission;
@@ -59,6 +61,7 @@ public class IntegrationScoreServiceImplTest extends BaseTest {
         verify(integrationTokenService).redeemToken(anyString());
         verify(questionSubmissionRepository).save(any(QuestionSubmission.class));
         verify(integrationTokenLogRepository).save(any(IntegrationTokenLog.class));
+        verify(lmsGradeSyncAsyncService).sendLater(any(Submission.class), eq(true));
     }
 
     @Test

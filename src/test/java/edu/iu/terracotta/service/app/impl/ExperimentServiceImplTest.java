@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -35,6 +37,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import edu.iu.terracotta.base.BaseTest;
+import edu.iu.terracotta.connectors.generic.dao.model.lms.LmsAssignment;
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.dao.entity.Experiment;
 import edu.iu.terracotta.dao.entity.Participant;
@@ -46,6 +49,7 @@ import edu.iu.terracotta.dao.model.enums.ParticipationTypes;
 import edu.iu.terracotta.exceptions.DataServiceException;
 import edu.iu.terracotta.exceptions.TitleValidationException;
 import edu.iu.terracotta.exceptions.WrongValueException;
+import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 import edu.iu.terracotta.service.app.ConditionService;
 import edu.iu.terracotta.service.app.FeatureService;
 import edu.iu.terracotta.service.app.async.LmsAssignmentSyncService;
@@ -573,21 +577,53 @@ public class ExperimentServiceImplTest extends BaseTest {
     }
 
     @Test
-    public void testDeleteById() throws Exception {
+    public void testDeleteByIdDeletesTheExperimentThenQueuesTheLmsDeletes() throws Exception {
+        LmsAssignmentDeletion assignmentDeletion = new LmsAssignmentDeletion(0L, "1", "10", "Assignment 1", null);
+        when(assignmentService.lmsDeletionsForExperiment(1L, securedInfo)).thenReturn(List.of(assignmentDeletion));
+        when(consentDocument.getTitle()).thenReturn("Consent");
+
         experimentService.deleteById(1L, securedInfo);
 
-        verify(assignmentService).deleteAllFromExperiment(1L, securedInfo);
-        verify(fileStorageService).deleteConsentAssignment(1L, securedInfo);
-        verify(experimentRepository).deleteByExperimentId(1L);
+        InOrder inOrder = inOrder(fileStorageService, experimentRepository, lmsAssignmentDeletionAsyncService);
+        inOrder.verify(fileStorageService).deleteConsentDocument(1L);
+        inOrder.verify(experimentRepository).deleteByExperimentId(1L);
+        inOrder.verify(lmsAssignmentDeletionAsyncService).deleteLater(List.of(
+            assignmentDeletion,
+            new LmsAssignmentDeletion(0L, "1", "1", "Consent", null)
+        ));
+        // nothing is deleted in the LMS while the instructor waits
+        verify(apiClient, never()).deleteAssignmentInLms(any(LmsAssignment.class), anyString(), any());
+        verify(fileStorageService, never()).deleteConsentAssignment(anyLong(), any());
     }
 
     @Test
-    public void testDeleteByIdSwallowsConsentDeleteFailure() throws Exception {
-        doThrow(new ApiException("fail")).when(fileStorageService).deleteConsentAssignment(anyLong(), any());
+    public void testDeleteByIdWithoutAConsentAssignmentQueuesOnlyTheAssignments() throws Exception {
+        LmsAssignmentDeletion assignmentDeletion = new LmsAssignmentDeletion(0L, "1", "10", "Assignment 1", null);
+        when(assignmentService.lmsDeletionsForExperiment(1L, securedInfo)).thenReturn(List.of(assignmentDeletion));
+        when(experiment.getConsentDocument()).thenReturn(null);
 
         experimentService.deleteById(1L, securedInfo);
 
-        verify(experimentRepository).deleteByExperimentId(1L);
+        verify(lmsAssignmentDeletionAsyncService).deleteLater(List.of(assignmentDeletion));
+    }
+
+    @Test
+    public void testDeleteByIdWithoutTheInstructorQueuesNoConsentDelete() throws Exception {
+        when(assignmentService.lmsDeletionsForExperiment(1L, securedInfo)).thenReturn(List.of());
+        when(ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(anyString(), anyLong())).thenReturn(null);
+
+        experimentService.deleteById(1L, securedInfo);
+
+        verify(lmsAssignmentDeletionAsyncService).deleteLater(List.of());
+    }
+
+    @Test
+    public void testDeleteByIdThatFailsDeletesNothingInTheLms() {
+        doThrow(new IllegalStateException("database error")).when(experimentRepository).deleteByExperimentId(1L);
+
+        assertThrows(IllegalStateException.class, () -> experimentService.deleteById(1L, securedInfo));
+
+        verify(lmsAssignmentDeletionAsyncService, never()).deleteLater(any());
     }
 
     @Test

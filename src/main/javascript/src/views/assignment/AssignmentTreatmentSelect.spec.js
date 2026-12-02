@@ -184,6 +184,54 @@ describe("AssignmentTreatmentSelect", () => {
     });
   });
 
+  it("sends one create when Create is double clicked, and shows the button busy until it finishes", async () => {
+    assignmentService.fetchAssignment.mockResolvedValue({
+      assignmentId: 20,
+      title: "Quiz"
+    });
+    treatmentService.fetchTreatment.mockResolvedValue({ status: 200, data: [] });
+
+    let resolveCreate;
+    treatmentService.create.mockReturnValue(
+      new Promise(resolve => {
+        resolveCreate = resolve;
+      })
+    );
+    assessmentService.fetchAssessments.mockResolvedValue({ data: [] });
+    assessmentService.createAssessment.mockResolvedValue({
+      status: 201,
+      data: { assessmentId: 900 }
+    });
+
+    const { wrapper } = mountSelect();
+    await wrapper.vm.$nextTick();
+    await new Promise(resolve => setTimeout(resolve));
+    await wrapper.vm.$nextTick();
+    await expandPanel(wrapper);
+
+    const createButton = () => wrapper
+      .findAllComponents({ name: "VBtn" })
+      .filter(btn => btn.text().includes("Create"))[0];
+
+    createButton().trigger("click");
+    createButton().trigger("click");
+    await wrapper.vm.$nextTick();
+
+    expect(treatmentService.create).toHaveBeenCalledTimes(1);
+    expect(createButton().props("loading")).toBe(true);
+    expect(createButton().props("disabled")).toBe(true);
+
+    resolveCreate({
+      status: 201,
+      data: { treatmentId: 501, conditionId: 1, assignmentId: 20 }
+    });
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(treatmentService.create).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(createButton().props("loading")).toBe(false);
+  });
+
   it("shows an error and does not navigate when treatment creation fails", async () => {
     assignmentService.fetchAssignment.mockResolvedValue({
       assignmentId: 20,

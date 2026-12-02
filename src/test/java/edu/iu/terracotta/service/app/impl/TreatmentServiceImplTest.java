@@ -1,5 +1,7 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doThrow;
@@ -211,6 +213,23 @@ public class TreatmentServiceImplTest extends BaseTest {
         assertNotNull(result);
         verify(treatmentDto).setConditionId(condition.getUuid());
         verify(treatmentRepository).save(any(Treatment.class));
+    }
+
+    // two creates for one condition at once: the second waits on the assignment's row, then limitToOne stops it
+    @Test
+    public void testPostTreatmentLocksTheAssignmentBeforeCheckingForAnExistingTreatment() throws Exception {
+        when(treatmentDto.getTreatmentId()).thenReturn(null);
+        UUID assignmentUuid = assignment.getUuid();
+        when(treatmentDto.getAssignmentId()).thenReturn(assignmentUuid);
+        when(assignmentRepository.findByUuid(assignmentUuid)).thenReturn(assignment);
+        when(assignment.getAssignmentId()).thenReturn(3L);
+
+        treatmentService.postTreatment(treatmentDto, 5L, securedInfo);
+
+        InOrder inOrder = inOrder(assignmentRepository, treatmentRepository);
+        inOrder.verify(assignmentRepository).lockByAssignmentId(3L);
+        inOrder.verify(treatmentRepository).existsByAssignment_AssignmentIdAndCondition_ConditionId(3L, 5L);
+        inOrder.verify(treatmentRepository).save(any(Treatment.class));
     }
 
     @Test

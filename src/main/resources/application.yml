@@ -160,6 +160,9 @@ caliper:
   socket-timeout: 10000
   send: false
   store-db: false
+  # events are sent on a pool of their own; when its queue is full, an event is dropped (logged)
+  pool-size: 4
+  queue-capacity: 1000
 
 aws:
   enabled: true
@@ -226,9 +229,10 @@ app:
       connect:
         timeout:
           ms: 10000
+      # Canvas can take more than 30 seconds to list the line items of a large course
       read:
         timeout:
-          ms: 30000
+          ms: 60000
   # external integrations
   integrations:
     # token TTL (default 3600 seconds)
@@ -452,6 +456,41 @@ api:
 # an @Async sync task that never reached its own completion code (app restart/crash mid-sync, an
 # uncaught Error, etc.), marks them FAILED, and deletes their orphaned lms_user_batch staging rows
 lms:
+  # a grade that couldn't be sent to the LMS because of the connection (e.g. the LMS took too
+  # long to answer) is sent again later by db-scheduler: first after delay.minutes, then after
+  # each failure backoff.minutes * backoff.rate ^ (failures so far), up to max.retries more
+  # times. These are the defaults: about 1, 2, 7 and 32 minutes after the failed send
+  # a deleted experiment's assignments are deleted in the LMS afterwards, by db-scheduler: first
+  # right away, then after each failure backoff.minutes * backoff.rate ^ (failures so far), up
+  # to max.retries more times (about 1, 6 and 31 minutes later with these defaults)
+  assignment:
+    delete:
+      enabled: true
+      retry:
+        max:
+          retries: 3
+        backoff:
+          minutes: 1
+          rate: 5
+  grade:
+    sync:
+      # a student's grade is sent once for a burst of changes to it (saving one student on the
+      # grading page reports each of their attempts): quiet.milliseconds after the last change,
+      # and at most max.wait.milliseconds after the first
+      quiet:
+        milliseconds: 2000
+      max:
+        wait:
+          milliseconds: 10000
+      retry:
+        enabled: true
+        delay:
+          minutes: 1
+        max:
+          retries: 3
+        backoff:
+          minutes: 1
+          rate: 5
   user:
     batch:
       cleaner:

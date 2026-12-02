@@ -63,7 +63,8 @@ public class AdvantageConnectorHelperImpl implements AdvantageConnectorHelper {
     @Value("${app.lti.advantage.connect.timeout.ms:10000}")
     private int connectTimeoutMs;
 
-    @Value("${app.lti.advantage.read.timeout.ms:30000}")
+    // 60 seconds: Canvas can take more than 30 to list the line items of a large course
+    @Value("${app.lti.advantage.read.timeout.ms:60000}")
     private int readTimeoutMs;
 
     @PostConstruct

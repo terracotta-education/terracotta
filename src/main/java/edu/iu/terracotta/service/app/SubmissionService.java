@@ -50,8 +50,6 @@ public interface SubmissionService {
     boolean lastSavedWithinAvailability(Submission submission, SecuredInfo securedInfo);
     void grade(Long submissionId, SecuredInfo securedInfo) throws DataServiceException;
     void sendSubmissionGradeToLmsWithLti(Submission submission, boolean studentSubmission) throws ConnectionException, DataServiceException, IOException, ApiException, TerracottaConnectorException;
-    // fetches AGS tokens once per platform deployment instead of once per submission
-    void sendSubmissionGradesToLmsWithLti(List<Submission> submissions, boolean studentSubmission) throws ConnectionException, DataServiceException, IOException, ApiException, TerracottaConnectorException;
     boolean datesAllowed(Long experimentId, Long treatmentId, SecuredInfo securedInfo);
     Submission createNewSubmission(Assessment assessment, Participant participant, SecuredInfo securedInfo) throws IntegrationTokenNotFoundException;
     void validateUser(Long experimentId, String userId, Long submissionId) throws InvalidUserException;

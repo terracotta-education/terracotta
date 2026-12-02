@@ -40,6 +40,11 @@ public interface FileStorageService {
      * one - copied along with a course - at the given (recreated) experiment's consent document.
      */
     void repointConsentFileInLms(ConsentDocument consentDocument, Experiment experiment, LtiUserEntity instructorUser, LmsAssignment existingLmsAssignment, String lmsCourseId) throws AssignmentNotCreatedException, TerracottaConnectorException;
+    /**
+     * Deletes the experiment's consent file and document, but not its LMS assignment (deleting
+     * the experiment queues that separately).
+     */
+    void deleteConsentDocument(long experimentId);
     void deleteConsentAssignment(long experimentId, SecuredInfo securedInfo) throws AssignmentNotEditedException, ApiException, IOException, NumberFormatException, TerracottaConnectorException;
     String parseHTMLFiles (String html, String localUrl);
     FileSubmissionLocal saveFileSubmissionLocal(MultipartFile file);

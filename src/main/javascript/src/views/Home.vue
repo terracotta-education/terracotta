@@ -22,6 +22,7 @@
       :experimentImportRequests="experimentImportRequests"
       :importRequestAlerts="importRequestAlerts"
       :disableActions="isExperimentImporting || isCopyInProgress"
+      :creatingExperiment="isCreatingExperiment"
       @handleImportExperiment="handleImportExperiment"
       @handleImportRequestAlertDismiss="handleImportRequestAlertDismiss"
       @handleImportRequestAlertVisibilityChange="handleImportRequestAlertVisibilityChange"
@@ -59,7 +60,8 @@
             Import Experiment
           </v-btn>
           <v-btn
-            :disabled="isExperimentImporting || isCopyInProgress"
+            :loading="isCreatingExperiment"
+            :disabled="isExperimentImporting || isCopyInProgress || isCreatingExperiment"
             @click="startExperiment"
             color="primary"
             elevation="0"
@@ -338,6 +340,7 @@ const headers = [
 const isLoaded = ref(false);
 const isExportingExperiment = ref(false);
 const isDeletingExperiment = ref(false);
+const isCreatingExperiment = ref(false);
 
 const COPY_MESSAGES = {
   COMPLETE: "Your experiments and assignments have been copied from your previous course and are ready to use.",
@@ -546,6 +549,12 @@ const handleNavigate = async experimentId => {
 };
 
 const startExperiment = async () => {
+  if (isCreatingExperiment.value) {
+    return;
+  }
+
+  isCreatingExperiment.value = true;
+
   try {
     const response = await experimentStore.createExperiment();
 
@@ -565,6 +574,8 @@ const startExperiment = async () => {
     });
   } catch (error) {
     console.log("startExperiment -> createExperiment | catch", { error });
+  } finally {
+    isCreatingExperiment.value = false;
   }
 };
 

@@ -436,7 +436,22 @@ public class FileStorageServiceImpl implements FileStorageService {
             apiClient.deleteAssignmentInLms(lmsAssignment.get(), securedInfo.getLmsCourseId(), instructorUser);
         }
 
-        deleteConsentFile(experimentId);
+        removeConsentDocument(experiment, consentDocument);
+    }
+
+    @Override
+    public void deleteConsentDocument(long experimentId) {
+        Experiment experiment = experimentRepository.findByExperimentId(experimentId);
+
+        if (experiment == null || experiment.getConsentDocument() == null) {
+            return;
+        }
+
+        removeConsentDocument(experiment, experiment.getConsentDocument());
+    }
+
+    private void removeConsentDocument(Experiment experiment, ConsentDocument consentDocument) {
+        deleteConsentFile(experiment.getExperimentId());
         experiment.setConsentDocument(null);
         consentDocumentRepository.deleteById(consentDocument.getConsentDocumentId());
     }

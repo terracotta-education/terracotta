@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.collections4.MapUtils;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ClassUtils;
 
 import edu.iu.terracotta.connectors.generic.annotation.TerracottaConnector;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
@@ -76,7 +77,9 @@ public class ConnectorServiceImpl<T> implements ConnectorService<T> {
                         "Added {} connectors to services map: [{}]",
                         connectorService.getKey(),
                         connectorService.getValue().entrySet().stream()
-                            .map(connector -> String.format("%s -> %s", connector.getValue().getClass().getSimpleName(), connector.getKey()))
+                            // the class itself, not the $$SpringCGLIB$$ proxy Spring puts around a bean with
+                            // @Async or @Transactional methods
+                            .map(connector -> String.format("%s -> %s", ClassUtils.getUserClass(connector.getValue()).getSimpleName(), connector.getKey()))
                             .collect(Collectors.joining(", "))
                     )
             );

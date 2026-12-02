@@ -361,6 +361,36 @@ public class FileStorageServiceImplTest extends BaseTest {
     }
 
     @Test
+    public void testDeleteConsentDocumentRemovesTheFileAndDocumentButNotTheLmsAssignment() throws Exception {
+        when(consentDocument.getFileUri()).thenReturn("some/file.txt");
+        when(consentDocumentRepository.findByExperiment_ExperimentId(anyLong())).thenReturn(Optional.of(consentDocument));
+
+        fileStorageService.deleteConsentDocument(1L);
+
+        verify(experiment).setConsentDocument(null);
+        verify(consentDocumentRepository).deleteById(anyLong());
+        verify(apiClient, never()).deleteAssignmentInLms(any(edu.iu.terracotta.connectors.generic.dao.model.lms.LmsAssignment.class), anyString(), any());
+    }
+
+    @Test
+    public void testDeleteConsentDocumentWithoutOneDoesNothing() {
+        when(experiment.getConsentDocument()).thenReturn(null);
+
+        fileStorageService.deleteConsentDocument(1L);
+
+        verify(consentDocumentRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    public void testDeleteConsentDocumentForAMissingExperimentDoesNothing() {
+        when(experimentRepository.findByExperimentId(anyLong())).thenReturn(null);
+
+        fileStorageService.deleteConsentDocument(1L);
+
+        verify(consentDocumentRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
     public void testDeleteConsentAssignmentNoConsentDocumentReturnsSilently() {
         when(experiment.getConsentDocument()).thenReturn(null);
 
