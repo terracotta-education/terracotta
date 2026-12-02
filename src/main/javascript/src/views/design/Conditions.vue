@@ -53,6 +53,8 @@
     >
       <v-btn
         v-if="conditions.length < 16"
+        :loading="addingCondition"
+        :disabled="addingCondition"
         @click="createNewCondition()"
         color="blue"
         class="add_condition px-0 mb-2"
@@ -69,7 +71,8 @@
       </v-alert>
     </div>
     <v-btn
-      :disabled="hasFieldErrors"
+      :loading="saving"
+      :disabled="hasFieldErrors || saving"
       elevation="0"
       color="primary"
       class="mr-4"
@@ -138,6 +141,8 @@ const route = useRoute();
 const router = useRouter();
 
 const conditionsForm = ref(null);
+const saving = ref(false);
+const addingCondition = ref(false);
 
 const apiStore = apiModule();
 const conditionStore = conditionModule();
@@ -262,27 +267,37 @@ watch(
 );
 
 async function createNewCondition() {
-  let doAdd = deleteAllowed.value;
-
-  if (!deleteAllowed.value) {
-    const reallyAdd = await Swal.fire({
-      icon: "question",
-      text: "Do you really want to add a new condition? You will not be able to delete it.",
-      showCancelButton: true,
-      confirmButtonText: "Yes, add it",
-      cancelButtonText: "No, cancel",
-      cancelButtonColor: "#515961"
-    });
-
-    doAdd = reallyAdd.isConfirmed;
+  if (addingCondition.value) {
+    return;
   }
 
-  if (doAdd) {
-    await conditionStore.createCondition(
-      experimentId.value
-    );
+  addingCondition.value = true;
 
-    conditionsForm.value?.validate();
+  try {
+    let doAdd = deleteAllowed.value;
+
+    if (!deleteAllowed.value) {
+      const reallyAdd = await Swal.fire({
+        icon: "question",
+        text: "Do you really want to add a new condition? You will not be able to delete it.",
+        showCancelButton: true,
+        confirmButtonText: "Yes, add it",
+        cancelButtonText: "No, cancel",
+        cancelButtonColor: "#515961"
+      });
+
+      doAdd = reallyAdd.isConfirmed;
+    }
+
+    if (doAdd) {
+      await conditionStore.createCondition(
+        experimentId.value
+      );
+
+      conditionsForm.value?.validate();
+    }
+  } finally {
+    addingCondition.value = false;
   }
 }
 
@@ -297,34 +312,46 @@ async function saveConditions(
     return;
   }
 
-  if (singleConditionExperiment.value) {
-    conditions.value[0].defaultCondition = true;
+  // for a single-condition experiment this goes on to create exposures and groups,
+  // which a second concurrent run would duplicate
+  if (saving.value) {
+    return;
   }
 
-  const response =
-    await conditionStore.updateConditions(
-      conditions.value
-    );
+  saving.value = true;
 
-  if (response?.status === 200) {
-    if (
-      singleConditionExperiment.value &&
-      updateExperimentFlag
-    ) {
-      await updateConditionExperiment(
-        "BETWEEN",
-        "EVEN",
-        "exposure_type"
-      );
+  try {
+    if (singleConditionExperiment.value) {
+      conditions.value[0].defaultCondition = true;
     }
 
-    router.push({
-      name: path
-    });
-  } else {
-    await Swal.fire(
-      "There was an error saving your conditions."
-    );
+    const response =
+      await conditionStore.updateConditions(
+        conditions.value
+      );
+
+    if (response?.status === 200) {
+      if (
+        singleConditionExperiment.value &&
+        updateExperimentFlag
+      ) {
+        await updateConditionExperiment(
+          "BETWEEN",
+          "EVEN",
+          "exposure_type"
+        );
+      }
+
+      router.push({
+        name: path
+      });
+    } else {
+      await Swal.fire(
+        "There was an error saving your conditions."
+      );
+    }
+  } finally {
+    saving.value = false;
   }
 }
 

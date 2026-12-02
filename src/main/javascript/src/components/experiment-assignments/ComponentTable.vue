@@ -119,6 +119,8 @@
                           type="button"
                           class="treatment-add-box"
                           :aria-label="`add treatment for ${conditionDisplayName(row, item.condition)}`"
+                          :disabled="isAddingTreatment(row, item)"
+                          :aria-busy="isAddingTreatment(row, item)"
                           @click="handlePlaceholderEdit(row, item)"
                         >
                           <v-icon>mdi-plus</v-icon>
@@ -126,6 +128,8 @@
                         <button
                           type="button"
                           class="treatment-add-link ml-2"
+                          :disabled="isAddingTreatment(row, item)"
+                          :aria-busy="isAddingTreatment(row, item)"
                           @click="handlePlaceholderEdit(row, item)"
                         >
                           Click to build treatment
@@ -171,7 +175,10 @@
                     </template>
 
                     <v-list>
-                      <v-list-item @click="handlePlaceholderEdit(row, item)">
+                      <v-list-item
+                        :disabled="isAddingTreatment(row, item)"
+                        @click="handlePlaceholderEdit(row, item)"
+                      >
                         <v-list-item-title class="d-flex justify-content-center">
                           <v-icon>mdi-pencil</v-icon>
                           <span>Edit</span>
@@ -344,6 +351,12 @@ const props = defineProps({
   exposureCount: {
     type: Number,
     default: 1
+  },
+  // "assignmentId:conditionId" keys whose treatment create is in flight (owned by
+  // ExperimentAssignments.vue, since this table remounts on every reorder)
+  addingTreatmentKeys: {
+    type: Array,
+    default: () => []
   }
 });
 
@@ -731,6 +744,10 @@ const handlePlaceholderEdit = (row, item) => {
 
   emit("add-treatment", { row, condition: item.condition });
 };
+
+const isAddingTreatment = (row, item) =>
+  !item.treatment &&
+  props.addingTreatmentKeys.includes(`${row.assignmentId}:${item.condition.conditionId}`);
 
 // a treatment that exists but lacks content yet (no questions, invalid integration
 // URL, or - for messages - a status that isn't ready/disabled/sent) - the per-treatment
@@ -1220,6 +1237,10 @@ onBeforeUnmount(() => {
   &:hover {
     border-color: map.get($grey, "darker");
   }
+
+  &:disabled {
+    cursor: progress;
+  }
 }
 
 // a <button> (not an <a href="#">) since this only ever triggers a JS action and
@@ -1243,6 +1264,10 @@ onBeforeUnmount(() => {
 
   &:hover {
     color: map.get($blue, "primary") !important;
+  }
+
+  &:disabled {
+    cursor: progress;
   }
 }
 
