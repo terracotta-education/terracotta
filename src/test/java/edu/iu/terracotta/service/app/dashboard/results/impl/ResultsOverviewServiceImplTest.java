@@ -8,15 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -25,6 +30,7 @@ import org.mockito.MockitoAnnotations;
 import edu.iu.terracotta.base.BaseTest;
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.dao.entity.Assessment;
+import edu.iu.terracotta.dao.entity.Experiment;
 import edu.iu.terracotta.dao.entity.Participant;
 import edu.iu.terracotta.dao.model.dto.dashboard.results.overview.ResultsOverviewDto;
 import edu.iu.terracotta.dao.model.enums.ExposureTypes;
@@ -494,6 +500,37 @@ public class ResultsOverviewServiceImplTest extends BaseTest {
         ResultsOverviewDto ret = resultsOverviewService.overview(experiment, securedInfo);
 
         assertEquals(0, ret.getAssignments().getRows().get(0).getSubmissionCount());
+    }
+
+    // the service is a shared singleton; a second dashboard load that starts while the first is still
+    // gathering its data (here, run from inside it) must not swap in its own experiment's data
+    @Test
+    void testOverviewKeepsEachExperimentsOwnData() {
+        Experiment otherExperiment = mock(Experiment.class);
+        when(otherExperiment.getExperimentId()).thenReturn(2L);
+        when(otherExperiment.getConditions()).thenReturn(Collections.singletonList(condition));
+        when(otherExperiment.getExposureType()).thenReturn(ExposureTypes.BETWEEN);
+        Participant otherParticipant = mock(Participant.class);
+        when(otherParticipant.getConsent()).thenReturn(true);
+        List<ResultsOverviewDto> firstResult = new ArrayList<>();
+
+        when(assignmentRepository.findByExposure_Experiment_ExperimentId(2L)).thenReturn(Collections.singletonList(assignment));
+        doAnswer(invocation -> {
+            firstResult.add(resultsOverviewService.overview(experiment, securedInfo));
+            return Arrays.asList(otherParticipant, otherParticipant, otherParticipant);
+        }).when(participantRepository).findByExperiment_ExperimentId(2L);
+
+        ResultsOverviewDto other = resultsOverviewService.overview(otherExperiment, securedInfo);
+        ResultsOverviewDto first = firstResult.get(0);
+
+        assertEquals(3, first.getAssignments().getRows().size());
+        assertEquals(2, first.getParticipants().getAssignmentCount());
+        assertEquals(1, first.getParticipants().getClassEnrollment());
+
+        assertEquals(2, other.getAssignments().getRows().size());
+        assertEquals(1, other.getParticipants().getAssignmentCount());
+        assertEquals(3, other.getParticipants().getClassEnrollment());
+        assertEquals(3, other.getParticipants().getCount());
     }
 
 }
