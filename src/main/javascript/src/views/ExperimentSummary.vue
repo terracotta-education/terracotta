@@ -101,6 +101,7 @@
               v-for="item in setupTabs"
               :key="item.tab"
               :value="item.tab"
+              @click="handleTabClick"
             >
               {{ item.tab }}
             </v-tab>
@@ -729,6 +730,16 @@ const balanceTooltipContent = computed(() => {
 
 const isConsentType = computed(() => experiment.value?.participationType === "CONSENT");
 const consentTitle = computed(() => experiment.value?.consent?.title || "");
+
+// the tabs switch without a route change, so the router guard in main.js that clears an alert
+// on the next navigation never runs for them. Clear it when a tab is picked instead, so an
+// alert such as "Message saved successfully" from the components tab doesn't follow you to
+// the other tabs. This listens for the click (Enter and Space on a tab click it too) rather
+// than watching `tab`: v-tabs selects its first tab by itself while the page loads, before
+// onMounted opens the right one, and that change must keep the alert.
+const handleTabClick = () => {
+  alertStore.clear();
+};
 
 watch(pdfFile, () => {
   loadPdfFrame.value = true;

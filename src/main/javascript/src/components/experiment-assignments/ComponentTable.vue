@@ -1264,6 +1264,13 @@ onBeforeUnmount(() => {
     border: none !important;
     border-radius: 0 !important;
     background-color: map.get($grey, "lightest") !important;
+    // Vuetify makes every table wrapper a scroll container (overflow: auto). The rows here
+    // have fractional heights, and on some displays the content rounds up a pixel past
+    // the wrapper, which showed a scrollbar and let the treatments scroll by that pixel.
+    // This table never needs its own scrolling: the components table around it already
+    // scrolls sideways when it's too wide. Mobile sets overflow: hidden below for its
+    // rounded corners, and that rule still wins there.
+    overflow: visible;
     > table {
       padding-top: 0px !important;
     }
@@ -1461,6 +1468,14 @@ onBeforeUnmount(() => {
       // above, so this ends up redundant-but-harmless rather than wrong in that case.
       &:last-child:not(.v-data-table__tr--mobile) > td {
         border-bottom: 2px solid rgba(0, 0, 0, 0.4);
+      }
+
+      // _tables.scss gives the last row of every .v-data-table-alt table 8px of bottom
+      // padding (!important). When the last component is expanded, that row is its
+      // treatments row, so the padding showed up under its last treatment and made it look
+      // taller than the treatments in every other component.
+      &.v-data-table__tr--expanded:last-child:not(.expanded-row--mobile) > td {
+        padding-bottom: 0 !important;
       }
 
       // vertical-centering padding for the LAST assignment row's own content -
