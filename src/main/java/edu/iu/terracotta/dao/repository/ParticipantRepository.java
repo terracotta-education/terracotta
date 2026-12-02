@@ -2,13 +2,16 @@ package edu.iu.terracotta.dao.repository;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.repository.query.Param;
 
 import edu.iu.terracotta.dao.entity.Participant;
 import edu.iu.terracotta.dao.entity.projection.GroupParticipantCount;
 import edu.iu.terracotta.dao.entity.projection.LmsParticipantSummary;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
 import java.util.Optional;
@@ -87,5 +90,12 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             """
     )
     Long existsLmsParticipantSummaryToUpdateByContextId(@Param("contextId") long contextId);
+
+    // holds the participant's row until the transaction ends, without reloading it or checking its
+    // version, so one student's overlapping requests take turns (see AssignmentServiceImpl.launchAssignment)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Transactional
+    @Query("SELECT p.id FROM Participant p WHERE p.id = ?1")
+    Optional<Long> lockByParticipantId(long participantId);
 
 }

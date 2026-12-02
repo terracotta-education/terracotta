@@ -32,7 +32,7 @@ import edu.iu.terracotta.exceptions.AssignmentLockedException;
 import edu.iu.terracotta.exceptions.DataServiceException;
 import edu.iu.terracotta.service.app.QuestionSubmissionService;
 import edu.iu.terracotta.service.app.SubmissionService;
-import edu.iu.terracotta.service.app.integrations.IntegrationScoreAsyncService;
+import edu.iu.terracotta.service.app.async.LmsGradeSyncAsyncService;
 import edu.iu.terracotta.service.app.integrations.IntegrationScoreService;
 import edu.iu.terracotta.service.app.integrations.IntegrationTokenService;
 import edu.iu.terracotta.service.caliper.CaliperService;
@@ -52,7 +52,7 @@ public class IntegrationScoreServiceImpl implements IntegrationScoreService {
     private final QuestionSubmissionRepository questionSubmissionRepository;
     private final SubmissionRepository submissionRepository;
     private final CaliperService caliperService;
-    private final IntegrationScoreAsyncService integrationScoreAsyncService;
+    private final LmsGradeSyncAsyncService lmsGradeSyncAsyncService;
     private final IntegrationTokenService integrationTokenService;
     private final QuestionSubmissionService questionSubmissionService;
     private final SubmissionService submissionService;
@@ -154,8 +154,8 @@ public class IntegrationScoreServiceImpl implements IntegrationScoreService {
                 caliperService.sendAssignmentSubmitted(integrationToken.getSubmission(), integrationToken.getSecuredInfo().get());
             }
 
-            // send the grade to lms asyncronously
-            integrationScoreAsyncService.sendGradeToLms(integrationToken.getSubmission().getSubmissionId(), true);
+            // send the grade to the LMS in the background, once this transaction commits
+            lmsGradeSyncAsyncService.sendLater(integrationToken.getSubmission(), true);
 
             // create a log for the token
             integrationTokenLogRepository.save(

@@ -718,7 +718,7 @@ public class AssessmentServiceImplTest extends BaseTest {
         assessmentService.regradeQuestions(regradeDetails, 1L);
 
         verify(assessmentSubmissionService).gradeSubmission(any(Submission.class), any(RegradeDetails.class));
-        verify(submissionService).sendSubmissionGradesToLmsWithLti(anyList(), anyBoolean());
+        verify(lmsGradeSyncAsyncService).sendLater(anyList(), anyBoolean());
     }
 
     // an attempt still in progress has no submitted date; posting it would send the LMS a
@@ -735,7 +735,7 @@ public class AssessmentServiceImplTest extends BaseTest {
         assessmentService.regradeQuestions(regradeDetails, 1L);
 
         verify(assessmentSubmissionService).gradeSubmission(inProgress, regradeDetails);
-        verify(submissionService).sendSubmissionGradesToLmsWithLti(List.of(submitted), false);
+        verify(lmsGradeSyncAsyncService).sendLater(List.of(submitted), false);
     }
 
     @Test

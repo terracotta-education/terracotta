@@ -42,12 +42,14 @@ import edu.iu.terracotta.service.caliper.CaliperService;
 import edu.iu.terracotta.utils.CaliperUtils;
 import edu.iu.terracotta.utils.LtiStrings;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
@@ -82,6 +84,10 @@ public class CaliperServiceImpl implements CaliperService {
     @Value("${caliper.store-db:false}") private boolean caliperDB;
     @Value("${application.name}") private String applicationName;
     @Value("${application.url}") private String applicationUrl;
+    @Value("${caliper.pool-size:4}") private int caliperPoolSize = 4;
+    @Value("${caliper.queue-capacity:1000}") private int caliperQueueCapacity = 1000;
+
+    private volatile ThreadPoolTaskExecutor caliperExecutor;
 
     private SoftwareApplication softwareApplication;
     private CaliperSensor defaultSensor;
@@ -106,27 +112,62 @@ public class CaliperServiceImpl implements CaliperService {
 
     @Override
     public void send(Envelope envelope, PlatformDeployment platformDeployment) {
-        Thread thread = new Thread(
-            () ->
-                {
-                    try {
-                        CaliperSensor sensor = getSensor(platformDeployment);
+        caliperExecutor().execute(() -> {
+            try {
+                CaliperSensor sensor = getSensor(platformDeployment);
 
-                        if (sensor == null) {
-                            log.error("No sensor configured for deployment ID: '{}'", platformDeployment.getKeyId());
-                            return;
-                        }
-
-                        sensor.send(envelope);
-                    } catch (InterruptedException e) {
-                        log.error("Interrupted sending event data to caliper: '{}' for deployment ID: '{}'", platformDeployment.getCaliperHost(), platformDeployment.getKeyId());
-                        Thread.currentThread().interrupt();
-                    } catch (Exception e) {
-                        log.error("Failed to send event data to caliper: '{}' for deployment ID: '{}' with error: '{}'", platformDeployment.getCaliperHost(), platformDeployment.getKeyId(), e.getMessage());
-                    }
+                if (sensor == null) {
+                    log.error("No sensor configured for deployment ID: '{}'", platformDeployment.getKeyId());
+                    return;
                 }
-        );
-        thread.start();
+
+                sensor.send(envelope);
+            } catch (InterruptedException e) {
+                log.error("Interrupted sending event data to caliper: '{}' for deployment ID: '{}'", platformDeployment.getCaliperHost(), platformDeployment.getKeyId());
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                log.error("Failed to send event data to caliper: '{}' for deployment ID: '{}' with error: '{}'", platformDeployment.getCaliperHost(), platformDeployment.getKeyId(), e.getMessage());
+            }
+        });
+    }
+
+    /**
+     * Events are sent on a small pool of their own instead of a new thread each: media events come
+     * every time a student plays, pauses or seeks, so a busy class could start hundreds of threads.
+     * It's separate from the app's taskExecutor so a burst of events can't hold up grade syncs or
+     * exports. When its queue is full, an event is dropped with a warning rather than blocking or
+     * failing the request that raised it.
+     */
+    private ThreadPoolTaskExecutor caliperExecutor() {
+        ThreadPoolTaskExecutor executor = caliperExecutor;
+
+        if (executor != null) {
+            return executor;
+        }
+
+        synchronized (this) {
+            if (caliperExecutor == null) {
+                ThreadPoolTaskExecutor created = new ThreadPoolTaskExecutor();
+                created.setThreadNamePrefix("terracotta-caliper-");
+                created.setCorePoolSize(caliperPoolSize);
+                created.setMaxPoolSize(caliperPoolSize);
+                created.setQueueCapacity(caliperQueueCapacity);
+                created.setRejectedExecutionHandler((runnable, pool) -> log.warn("Dropped a Caliper event: [{}] are already waiting to be sent", pool.getQueue().size()));
+                created.setWaitForTasksToCompleteOnShutdown(true);
+                created.setAwaitTerminationSeconds(30);
+                created.initialize();
+                caliperExecutor = created;
+            }
+
+            return caliperExecutor;
+        }
+    }
+
+    @PreDestroy
+    void shutdownCaliperExecutor() {
+        if (caliperExecutor != null) {
+            caliperExecutor.shutdown();
+        }
     }
 
     @Override

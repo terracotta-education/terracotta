@@ -1,0 +1,70 @@
+package edu.iu.terracotta.runner.lmsgradesync.impl;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import com.github.kagkarlsson.scheduler.SchedulerClient;
+
+import edu.iu.terracotta.connectors.generic.exceptions.ConnectionException;
+import edu.iu.terracotta.runner.lmsgradesync.LmsGradeSyncRetrySchedulerService;
+import edu.iu.terracotta.runner.lmsgradesync.configuration.LmsGradeSyncRetrySchedulerRunner;
+import edu.iu.terracotta.runner.lmsgradesync.model.LmsGradeSyncRetry;
+import edu.iu.terracotta.service.app.LmsGradeSyncSender;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@SuppressWarnings({"PMD.GuardLogStatement"})
+public class LmsGradeSyncRetrySchedulerServiceImpl implements LmsGradeSyncRetrySchedulerService {
+
+    private final ObjectProvider<SchedulerClient> schedulerClient;
+    private final LmsGradeSyncSender lmsGradeSyncSender;
+
+    @Value("${lms.grade.sync.retry.enabled:true}")
+    private boolean enabled;
+
+    @Value("${lms.grade.sync.retry.delay.minutes:1}")
+    private int delayMinutes;
+
+    @Override
+    public void schedule(long submissionId, boolean student) {
+        SchedulerClient client = schedulerClient.getIfAvailable();
+
+        if (!enabled || client == null) {
+            log.warn("Not retrying the grade for submission ID: [{}]: LMS grade sync retries are off, or db-scheduler isn't running", submissionId);
+
+            return;
+        }
+
+        boolean scheduled = client.scheduleIfNotExists(
+            LmsGradeSyncRetrySchedulerRunner.LMS_GRADE_SYNC_RETRY_TASK
+                .instance(String.valueOf(submissionId))
+                .data(new LmsGradeSyncRetry(submissionId, student))
+                .scheduledTo(Instant.now().plus(delayMinutes, ChronoUnit.MINUTES))
+        );
+
+        if (scheduled) {
+            log.info("Will send the grade for submission ID: [{}] to the LMS again in [{}] minute(s)", submissionId, delayMinutes);
+        }
+    }
+
+    @Override
+    public void retry(LmsGradeSyncRetry retry) throws ConnectionException, IOException {
+        try {
+            lmsGradeSyncSender.send(retry.submissionId(), retry.student());
+        } catch (ConnectionException | IOException e) {
+            // the connection failed again: the task tries again later
+            log.warn("Sending the grade for submission ID: [{}] to the LMS failed again: {}", retry.submissionId(), e.getMessage());
+
+            throw e;
+        }
+    }
+
+}

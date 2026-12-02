@@ -119,6 +119,8 @@
                           type="button"
                           class="treatment-add-box"
                           :aria-label="`add treatment for ${conditionDisplayName(row, item.condition)}`"
+                          :disabled="isAddingTreatment(row, item)"
+                          :aria-busy="isAddingTreatment(row, item)"
                           @click="handlePlaceholderEdit(row, item)"
                         >
                           <v-icon>mdi-plus</v-icon>
@@ -126,6 +128,8 @@
                         <button
                           type="button"
                           class="treatment-add-link ml-2"
+                          :disabled="isAddingTreatment(row, item)"
+                          :aria-busy="isAddingTreatment(row, item)"
                           @click="handlePlaceholderEdit(row, item)"
                         >
                           Click to build treatment
@@ -171,7 +175,10 @@
                     </template>
 
                     <v-list>
-                      <v-list-item @click="handlePlaceholderEdit(row, item)">
+                      <v-list-item
+                        :disabled="isAddingTreatment(row, item)"
+                        @click="handlePlaceholderEdit(row, item)"
+                      >
                         <v-list-item-title class="d-flex justify-content-center">
                           <v-icon>mdi-pencil</v-icon>
                           <span>Edit</span>
@@ -344,6 +351,12 @@ const props = defineProps({
   exposureCount: {
     type: Number,
     default: 1
+  },
+  // "assignmentId:conditionId" keys whose treatment create is in flight (owned by
+  // ExperimentAssignments.vue, since this table remounts on every reorder)
+  addingTreatmentKeys: {
+    type: Array,
+    default: () => []
   }
 });
 
@@ -731,6 +744,10 @@ const handlePlaceholderEdit = (row, item) => {
 
   emit("add-treatment", { row, condition: item.condition });
 };
+
+const isAddingTreatment = (row, item) =>
+  !item.treatment &&
+  props.addingTreatmentKeys.includes(`${row.assignmentId}:${item.condition.conditionId}`);
 
 // a treatment that exists but lacks content yet (no questions, invalid integration
 // URL, or - for messages - a status that isn't ready/disabled/sent) - the per-treatment
@@ -1220,6 +1237,10 @@ onBeforeUnmount(() => {
   &:hover {
     border-color: map.get($grey, "darker");
   }
+
+  &:disabled {
+    cursor: progress;
+  }
 }
 
 // a <button> (not an <a href="#">) since this only ever triggers a JS action and
@@ -1244,6 +1265,10 @@ onBeforeUnmount(() => {
   &:hover {
     color: map.get($blue, "primary") !important;
   }
+
+  &:disabled {
+    cursor: progress;
+  }
 }
 
 .treatment-row {
@@ -1264,6 +1289,13 @@ onBeforeUnmount(() => {
     border: none !important;
     border-radius: 0 !important;
     background-color: map.get($grey, "lightest") !important;
+    // Vuetify makes every table wrapper a scroll container (overflow: auto). The rows here
+    // have fractional heights, and on some displays the content rounds up a pixel past
+    // the wrapper, which showed a scrollbar and let the treatments scroll by that pixel.
+    // This table never needs its own scrolling: the components table around it already
+    // scrolls sideways when it's too wide. Mobile sets overflow: hidden below for its
+    // rounded corners, and that rule still wins there.
+    overflow: visible;
     > table {
       padding-top: 0px !important;
     }
@@ -1461,6 +1493,14 @@ onBeforeUnmount(() => {
       // above, so this ends up redundant-but-harmless rather than wrong in that case.
       &:last-child:not(.v-data-table__tr--mobile) > td {
         border-bottom: 2px solid rgba(0, 0, 0, 0.4);
+      }
+
+      // _tables.scss gives the last row of every .v-data-table-alt table 8px of bottom
+      // padding (!important). When the last component is expanded, that row is its
+      // treatments row, so the padding showed up under its last treatment and made it look
+      // taller than the treatments in every other component.
+      &.v-data-table__tr--expanded:last-child:not(.expanded-row--mobile) > td {
+        padding-bottom: 0 !important;
       }
 
       // vertical-centering padding for the LAST assignment row's own content -

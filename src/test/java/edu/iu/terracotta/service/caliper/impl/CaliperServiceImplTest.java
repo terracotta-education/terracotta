@@ -17,10 +17,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.MockitoAnnotations;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +44,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -183,6 +188,52 @@ public class CaliperServiceImplTest extends BaseTest {
         assertDoesNotThrow(() -> caliperService.send(envelope, platformDeployment));
 
         verify(mockSensor, timeout(2000)).send(envelope);
+    }
+
+    @Test
+    public void testSendDropsAnEventWhenTheQueueIsFull() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CaliperSensor mockSensor = mock(CaliperSensor.class);
+        ReflectionTestUtils.setField(caliperService, "defaultSensor", mockSensor);
+        ReflectionTestUtils.setField(caliperService, "caliperPoolSize", 1);
+        ReflectionTestUtils.setField(caliperService, "caliperQueueCapacity", 1);
+        when(platformDeployment.getCaliperConfiguration()).thenReturn(false);
+        Envelope sending = new Envelope("sending", Instant.now(), CaliperServiceImpl.DATA_VERSION, Collections.emptyList());
+        Envelope waiting = new Envelope("waiting", Instant.now(), CaliperServiceImpl.DATA_VERSION, Collections.emptyList());
+        Envelope dropped = new Envelope("dropped", Instant.now(), CaliperServiceImpl.DATA_VERSION, Collections.emptyList());
+        doAnswer(invocation -> release.await(5, TimeUnit.SECONDS)).when(mockSensor).send(sending);
+
+        try {
+            caliperService.send(sending, platformDeployment);
+            verify(mockSensor, timeout(2000)).send(sending);
+            caliperService.send(waiting, platformDeployment);
+
+            // the one thread is busy and the queue holds one: the third is dropped, not thrown
+            assertDoesNotThrow(() -> caliperService.send(dropped, platformDeployment));
+        } finally {
+            release.countDown();
+        }
+
+        verify(mockSensor, timeout(2000)).send(waiting);
+        verify(mockSensor, after(300).never()).send(dropped);
+    }
+
+    @Test
+    public void testShutdownStopsTheEventPool() {
+        CaliperSensor mockSensor = mock(CaliperSensor.class);
+        ReflectionTestUtils.setField(caliperService, "defaultSensor", mockSensor);
+        when(platformDeployment.getCaliperConfiguration()).thenReturn(false);
+        caliperService.send(new Envelope("sensor-id", Instant.now(), CaliperServiceImpl.DATA_VERSION, Collections.emptyList()), platformDeployment);
+
+        caliperService.shutdownCaliperExecutor();
+
+        ThreadPoolTaskExecutor executor = (ThreadPoolTaskExecutor) ReflectionTestUtils.getField(caliperService, "caliperExecutor");
+        assertTrue(executor.getThreadPoolExecutor().isShutdown());
+    }
+
+    @Test
+    public void testShutdownBeforeAnyEventDoesNothing() {
+        assertDoesNotThrow(() -> caliperService.shutdownCaliperExecutor());
     }
 
     // ---------- sendAssignmentStarted() ----------

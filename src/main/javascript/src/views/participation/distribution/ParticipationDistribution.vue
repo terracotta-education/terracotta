@@ -33,6 +33,8 @@
             <v-btn
               color="primary"
               elevation="0"
+              :loading="saving"
+              :disabled="saving"
               @click="saveType('EVEN')"
             >
               Select
@@ -69,6 +71,8 @@
             <v-btn
               color="primary"
               elevation="0"
+              :loading="saving"
+              :disabled="saving"
               @click="saveType('CUSTOM')"
             >
               Select
@@ -104,6 +108,8 @@
             <v-btn
               color="primary"
               elevation="0"
+              :loading="saving"
+              :disabled="saving"
               @click="saveType('MANUAL')"
             >
               Select
@@ -116,7 +122,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import Swal from "sweetalert2";
@@ -152,7 +158,13 @@ const saveExitPage = computed(() => {
   return editMode.value?.callerPage?.name || "Home";
 });
 
+const saving = ref(false);
+
 const saveType = async type => {
+  if (saving.value) {
+    return;
+  }
+
   const updatedExperiment = {
     ...props.experiment,
     distributionType: type
@@ -162,6 +174,8 @@ const saveType = async type => {
     updatedExperiment.experimentId;
 
   const step = "distribution_type";
+
+  saving.value = true;
 
   try {
     const response =
@@ -233,6 +247,8 @@ const saveType = async type => {
       "updateExperiment | catch",
       error
     );
+  } finally {
+    saving.value = false;
   }
 };
 

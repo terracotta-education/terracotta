@@ -51,6 +51,8 @@
               v-if="!hasSelectedExposureType || exposureType === panel.type"
               color="primary"
               elevation="0"
+              :loading="saving"
+              :disabled="saving"
               @click="saveType(panel.type)"
             >
               Select
@@ -139,6 +141,7 @@ const navigationStore = navigationModule();
 const { experiment, conditions } = storeToRefs(experimentStore);
 
 const initialExposureType = ref(null);
+const saving = ref(false);
 const expanded = ref([0, 1]);
 
 const panels = [
@@ -195,6 +198,10 @@ const hasSelectedExposureType = computed(() => {
 });
 
 const saveType = async type => {
+  if (saving.value) {
+    return;
+  }
+
   initialExposureType.value = type;
 
   const updatedExperiment = {
@@ -204,6 +211,8 @@ const saveType = async type => {
 
   const experimentId = updatedExperiment.experimentId;
   const step = "exposure_type";
+
+  saving.value = true;
 
   try {
     const response = await experimentStore.updateExperiment(updatedExperiment);
@@ -240,6 +249,8 @@ const saveType = async type => {
   } catch (error) {
     console.error("updateExperiment | catch", { error });
     await Swal.fire("There was an error saving the experiment.");
+  } finally {
+    saving.value = false;
   }
 };
 

@@ -75,45 +75,53 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
     private final FileStorageService fileStorageService;
     private final LmsUtils lmsUtils;
 
-    private Experiment experiment;
-    private List<AnswerMc> answersMc;
-    private List<Assessment> assessments;
-    private List<Assignment> assignments;
-    private List<ExposureGroupCondition> exposureGroupConditions;
-    private List<Group> groups;
-    private List<Integration> integrations;
-    private List<Outcome> outcomes;
-    private List<Question> questions;
-    private List<Treatment> treatments;
+    /**
+     * Everything one export reads, gathered by {@link #prepareData(Experiment)}.
+     * This service is a shared singleton, and instructor exports and @Async course copies
+     * can run at the same time, so this state is kept per call rather than in fields
+     * (fields let one export pick up another experiment's assignments, questions or outcomes).
+     */
+    private record ExportData(
+        Experiment experiment,
+        List<AnswerMc> answersMc,
+        List<Assessment> assessments,
+        List<Assignment> assignments,
+        List<ExposureGroupCondition> exposureGroupConditions,
+        List<Group> groups,
+        List<Integration> integrations,
+        List<Outcome> outcomes,
+        List<Question> questions,
+        List<Treatment> treatments
+    ) {}
 
     @Override
     public ExportDto export(Experiment experiment) throws ExperimentExportException {
-        prepareData(experiment);
+        ExportData data = prepareData(experiment);
 
         Export export = Export.builder()
-            .answersMc(answerMcExport())
-            .assessments(assessmentExport())
-            .assignments(assignmentExport())
-            .conditions(conditionExport())
-            .consentDocument(consentDocumentExport())
-            .experiment(experimentExport())
-            .exposureGroupConditions(exposureGroupConditionExport())
-            .exposures(exposureExport())
-            .groups(groupExport())
-            .integrationClients(integrationClientExport())
-            .integrationConfigurations(integrationConfigurationExport())
-            .integrations(integrationExport())
-            .origin(originExport())
-            .outcomes(outcomeExport())
-            .questions(questionExport())
-            .treatments(treatmentExport())
+            .answersMc(answerMcExport(data))
+            .assessments(assessmentExport(data))
+            .assignments(assignmentExport(data))
+            .conditions(conditionExport(data))
+            .consentDocument(consentDocumentExport(data))
+            .experiment(experimentExport(data))
+            .exposureGroupConditions(exposureGroupConditionExport(data))
+            .exposures(exposureExport(data))
+            .groups(groupExport(data))
+            .integrationClients(integrationClientExport(data))
+            .integrationConfigurations(integrationConfigurationExport(data))
+            .integrations(integrationExport(data))
+            .origin(originExport(data))
+            .outcomes(outcomeExport(data))
+            .questions(questionExport(data))
+            .treatments(treatmentExport(data))
             .build();
 
-        return createExportFile(export);
+        return createExportFile(export, data.experiment());
     }
 
-    private List<AnswerMcExport> answerMcExport() {
-        return CollectionUtils.emptyIfNull(answersMc).stream()
+    private List<AnswerMcExport> answerMcExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.answersMc()).stream()
             .map(
                 answerMc ->
                     AnswerMcExport.builder()
@@ -127,8 +135,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<AssessmentExport> assessmentExport() {
-        return CollectionUtils.emptyIfNull(assessments).stream()
+    private List<AssessmentExport> assessmentExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.assessments()).stream()
             .map(
                 assessment ->
                     AssessmentExport.builder()
@@ -152,8 +160,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<AssignmentExport> assignmentExport() {
-        return CollectionUtils.emptyIfNull(assignments).stream()
+    private List<AssignmentExport> assignmentExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.assignments()).stream()
             .map(
                 assignment ->
                     AssignmentExport.builder()
@@ -176,8 +184,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<ConditionExport> conditionExport() {
-        return CollectionUtils.emptyIfNull(experiment.getConditions()).stream()
+    private List<ConditionExport> conditionExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.experiment().getConditions()).stream()
             .map(
                 condition ->
                     ConditionExport.builder()
@@ -191,43 +199,43 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private ConsentDocumentExport consentDocumentExport() {
-        if (ParticipationTypes.CONSENT != experiment.getParticipationType()) {
+    private ConsentDocumentExport consentDocumentExport(ExportData data) {
+        if (ParticipationTypes.CONSENT != data.experiment().getParticipationType()) {
             // experiment is not consent; exit
             return null;
         }
 
-        if (experiment.getConsentDocument() == null) {
+        if (data.experiment().getConsentDocument() == null) {
             // consent type chosen, but no consent document uploaded yet - exported without one
             return null;
         }
 
         return ConsentDocumentExport.builder()
-            .experimentId(experiment.getUuid().toString())
-            .html(experiment.getConsentDocument().getHtml())
-            .id(experiment.getConsentDocument().getUuid().toString())
-            .title(experiment.getConsentDocument().getTitle())
-            .fileName(experiment.getConsentDocument().getFileName())
+            .experimentId(data.experiment().getUuid().toString())
+            .html(data.experiment().getConsentDocument().getHtml())
+            .id(data.experiment().getConsentDocument().getUuid().toString())
+            .title(data.experiment().getConsentDocument().getTitle())
+            .fileName(data.experiment().getConsentDocument().getFileName())
             .build();
     }
 
-    private ExperimentExport experimentExport() {
+    private ExperimentExport experimentExport(ExportData data) {
         return ExperimentExport.builder()
-            .description(experiment.getDescription())
-            .distributionType(experiment.getDistributionType())
-            .exposureType(experiment.getExposureType())
-            .id(experiment.getUuid().toString())
-            .participationType(experiment.getParticipationType())
-            .title(experiment.getTitle())
+            .description(data.experiment().getDescription())
+            .distributionType(data.experiment().getDistributionType())
+            .exposureType(data.experiment().getExposureType())
+            .id(data.experiment().getUuid().toString())
+            .participationType(data.experiment().getParticipationType())
+            .title(data.experiment().getTitle())
             .build();
     }
 
-    private List<ExposureExport> exposureExport() {
-        return CollectionUtils.emptyIfNull(experiment.getExposures()).stream()
+    private List<ExposureExport> exposureExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.experiment().getExposures()).stream()
             .map(
                 exposure ->
                     ExposureExport.builder()
-                        .experimentId(experiment.getUuid().toString())
+                        .experimentId(data.experiment().getUuid().toString())
                         .id(exposure.getUuid().toString())
                         .title(exposure.getTitle())
                         .build()
@@ -235,8 +243,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<ExposureGroupConditionExport> exposureGroupConditionExport() {
-        return CollectionUtils.emptyIfNull(exposureGroupConditions).stream()
+    private List<ExposureGroupConditionExport> exposureGroupConditionExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.exposureGroupConditions()).stream()
             .map(
                 exposureGroupCondition ->
                     ExposureGroupConditionExport.builder()
@@ -249,8 +257,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<GroupExport> groupExport() {
-        return CollectionUtils.emptyIfNull(groups).stream()
+    private List<GroupExport> groupExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.groups()).stream()
             .map(
                 group ->
                     GroupExport.builder()
@@ -262,8 +270,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<IntegrationClientExport> integrationClientExport() {
-        return CollectionUtils.emptyIfNull(integrations).stream()
+    private List<IntegrationClientExport> integrationClientExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.integrations()).stream()
             .map(
                 integration ->
                     IntegrationClientExport.builder()
@@ -278,8 +286,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<IntegrationConfigurationExport> integrationConfigurationExport() {
-        return CollectionUtils.emptyIfNull(integrations).stream()
+    private List<IntegrationConfigurationExport> integrationConfigurationExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.integrations()).stream()
             .map(
                 integration ->
                     IntegrationConfigurationExport.builder()
@@ -292,8 +300,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<IntegrationExport> integrationExport() {
-        return CollectionUtils.emptyIfNull(integrations).stream()
+    private List<IntegrationExport> integrationExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.integrations()).stream()
             .map(
                 integration ->
                     IntegrationExport.builder()
@@ -305,8 +313,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<OutcomeExport> outcomeExport() {
-        return CollectionUtils.emptyIfNull(outcomes).stream()
+    private List<OutcomeExport> outcomeExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.outcomes()).stream()
             .map(
                 outcome ->
                     OutcomeExport.builder()
@@ -319,8 +327,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<QuestionExport> questionExport() {
-        return CollectionUtils.emptyIfNull(questions).stream()
+    private List<QuestionExport> questionExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.questions()).stream()
             .map(
                 question -> {
                     boolean randomizeAnswers = false;
@@ -347,8 +355,8 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private List<TreatmentExport> treatmentExport() {
-        return CollectionUtils.emptyIfNull(treatments).stream()
+    private List<TreatmentExport> treatmentExport(ExportData data) {
+        return CollectionUtils.emptyIfNull(data.treatments()).stream()
             .map(
                 treatment ->
                     TreatmentExport.builder()
@@ -364,14 +372,14 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .toList();
     }
 
-    private OriginExport originExport() {
+    private OriginExport originExport(ExportData data) {
         return OriginExport.builder()
-            .institutionUrl(experiment.getPlatformDeployment().getBaseUrl())
-            .courseTitle(experiment.getLtiContextEntity().getTitle())
+            .institutionUrl(data.experiment().getPlatformDeployment().getBaseUrl())
+            .courseTitle(data.experiment().getLtiContextEntity().getTitle())
             .build();
     }
 
-    private ExportDto createExportFile(Export export) throws ExperimentExportException {
+    private ExportDto createExportFile(Export export, Experiment experiment) throws ExperimentExportException {
         try {
             String experimentTitle = Strings.CS.replace(experiment.getTitle(), " ", "_");
             experimentTitle = lmsUtils.sanitize(experimentTitle);
@@ -403,31 +411,43 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
         }
     }
 
-    private void prepareData(Experiment experiment) {
-        this.experiment = experiment;
-        this.treatments = treatmentRepository.findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(experiment.getExperimentId());
-        this.groups = groupRepository.findByExperiment_ExperimentId(experiment.getExperimentId());
-        this.questions = questionRepository.findByAssessment_Treatment_Condition_Experiment_ExperimentId(experiment.getExperimentId());
-        this.answersMc = answerMcRepository.findByQuestion_Assessment_Treatment_Condition_Experiment_ExperimentId(experiment.getExperimentId());
-        this.exposureGroupConditions = exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(experiment.getExperimentId());
+    private ExportData prepareData(Experiment experiment) {
+        List<Treatment> treatments = treatmentRepository.findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(experiment.getExperimentId());
+        List<Group> groups = groupRepository.findByExperiment_ExperimentId(experiment.getExperimentId());
+        List<Question> questions = questionRepository.findByAssessment_Treatment_Condition_Experiment_ExperimentId(experiment.getExperimentId());
+        List<AnswerMc> answersMc = answerMcRepository.findByQuestion_Assessment_Treatment_Condition_Experiment_ExperimentId(experiment.getExperimentId());
+        List<ExposureGroupCondition> exposureGroupConditions = exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(experiment.getExperimentId());
         // a treatment can exist without an assessment yet (see AssessmentServiceImpl,
         // AssignmentTreatmentServiceImpl, ListDataUtils for the same null check) - skip those
         // rather than exporting a null assessment
-        this.assessments = this.treatments.stream()
+        List<Assessment> assessments = treatments.stream()
             .map(Treatment::getAssessment)
             .filter(Objects::nonNull)
             .toList();
-        this.assignments = this.treatments.stream()
+        List<Assignment> assignments = treatments.stream()
             .filter(distinctByKey(treatment -> treatment.getAssignment().getAssignmentId()))
             .map(Treatment::getAssignment)
             .toList();
-        this.integrations = this.questions.stream()
+        List<Integration> integrations = questions.stream()
             .filter(Question::isIntegration)
             .map(Question::getIntegration)
             .toList();
-        this.outcomes = outcomeRepository.findByExposure_Experiment_ExperimentId(experiment.getExperimentId()).stream()
+        List<Outcome> outcomes = outcomeRepository.findByExposure_Experiment_ExperimentId(experiment.getExperimentId()).stream()
             .filter(outcome -> BooleanUtils.isNotTrue(outcome.getExternal()))
             .toList();
+
+        return new ExportData(
+            experiment,
+            answersMc,
+            assessments,
+            assignments,
+            exposureGroupConditions,
+            groups,
+            integrations,
+            outcomes,
+            questions,
+            treatments
+        );
     }
 
     public static <T> Predicate<T> distinctByKey(Function<? super T,Object> keyExtractor) {

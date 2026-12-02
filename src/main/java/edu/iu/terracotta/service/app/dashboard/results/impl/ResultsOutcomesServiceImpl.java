@@ -70,13 +70,20 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
     private final ResultsOutcomesAverageGradeService resultsOutcomesAverageGradeService;
     private final ResultsOutcomesTimeOnTaskService resultsOutcomesTimeOnTaskService;
 
-    private Map<Long, List<Assessment>> allAssessmentsByAssignment;
-    private Map<Long, List<Treatment>> allTreatmentsByAssignment;
-    private List<Assignment> experimentAssignments;
-    private List<Participant> experimentConsentedParticipants;
-    private List<ExposureGroupCondition> experimentExposureGroupConditions;
-    private List<Exposure> experimentExposures;
-    private List<Treatment> experimentTreatments;
+    /**
+     * One request's results data for an experiment. This service is a shared singleton and
+     * instructors can load dashboards at the same time, so the data lives in a per-call holder
+     * instead of instance fields, where concurrent requests would overwrite each other's.
+     */
+    private record OutcomesData(
+        Map<Long, List<Assessment>> allAssessmentsByAssignment,
+        Map<Long, List<Treatment>> allTreatmentsByAssignment,
+        List<Assignment> experimentAssignments,
+        List<Participant> experimentConsentedParticipants,
+        List<ExposureGroupCondition> experimentExposureGroupConditions,
+        List<Exposure> experimentExposures,
+        List<Treatment> experimentTreatments
+    ) {}
 
     @Override
     public ResultsOutcomesDto outcomes(Experiment experiment, ResultsOutcomesRequestDto resultsOutcomesRequestDto) throws OutcomeNotMatchingException {
@@ -90,7 +97,7 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
         }
 
         // retrieve all results data for the experiment
-        prepareData(experiment);
+        OutcomesData data = prepareData(experiment);
 
         if (CollectionUtils.isNotEmpty(resultsOutcomesRequestDto.getOutcomeIds())) {
             // this is a standard outcome calculation
@@ -107,8 +114,8 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
 
             return ResultsOutcomesDto.builder()
                 .experimentId(experiment.getUuid())
-                .conditions(conditions(experiment, outcomes))
-                .exposures(exposures(outcomes))
+                .conditions(conditions(experiment, outcomes, data))
+                .exposures(exposures(outcomes, data))
                 .outcomeType(OutcomeType.STANDARD)
                 .build();
         }
@@ -128,20 +135,20 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
                         resultsOutcomesAverageGradeService.conditions(
                             experiment,
                             exposureIds,
-                            experimentAssignments,
-                            allAssessmentsByAssignment,
-                            experimentConsentedParticipants,
-                            allTreatmentsByAssignment,
-                            experimentTreatments
+                            data.experimentAssignments(),
+                            data.allAssessmentsByAssignment(),
+                            data.experimentConsentedParticipants(),
+                            data.allTreatmentsByAssignment(),
+                            data.experimentTreatments()
                         )
                     )
                     .exposures(
                         resultsOutcomesAverageGradeService.exposures(
                             exposureIds,
-                            experimentAssignments,
-                            allAssessmentsByAssignment,
-                            experimentConsentedParticipants,
-                            experimentExposures
+                            data.experimentAssignments(),
+                            data.allAssessmentsByAssignment(),
+                            data.experimentConsentedParticipants(),
+                            data.experimentExposures()
                         )
                     )
                     .outcomeType(OutcomeType.AVERAGE_ASSIGNMENT_SCORE)
@@ -153,21 +160,21 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
                         resultsOutcomesTimeOnTaskService.conditions(
                             experiment,
                             exposureIds,
-                            experimentAssignments,
-                            allAssessmentsByAssignment,
-                            experimentConsentedParticipants,
-                            allTreatmentsByAssignment,
-                            experimentTreatments
+                            data.experimentAssignments(),
+                            data.allAssessmentsByAssignment(),
+                            data.experimentConsentedParticipants(),
+                            data.allTreatmentsByAssignment(),
+                            data.experimentTreatments()
                         )
                     )
                     .exposures(
                         resultsOutcomesTimeOnTaskService.exposures(
                             experiment,
                             exposureIds,
-                            experimentAssignments,
-                            allAssessmentsByAssignment,
-                            experimentConsentedParticipants,
-                            experimentExposures
+                            data.experimentAssignments(),
+                            data.allAssessmentsByAssignment(),
+                            data.experimentConsentedParticipants(),
+                            data.experimentExposures()
                         )
                     )
                     .outcomeType(OutcomeType.TIME_ON_TASK)
@@ -186,7 +193,7 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
      * @param resultsOutcomesRequestDto
      * @return
      */
-    private OutcomesConditions conditions(Experiment experiment, List<Outcome> outcomes) {
+    private OutcomesConditions conditions(Experiment experiment, List<Outcome> outcomes, OutcomesData data) {
         return OutcomesConditions.builder()
             .rows(
                 experiment.getConditions().stream()
@@ -203,7 +210,7 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
                                     Optional<ExposureGroupCondition> exposureGroupCondition = findExposureGroupConditionByConditionIdAndExposureId(
                                         condition.getConditionId(),
                                         outcome.getExposure().getExposureId(),
-                                        experimentExposureGroupConditions
+                                        data.experimentExposureGroupConditions()
                                     );
 
                                     if (exposureGroupCondition.isEmpty()) {
@@ -211,7 +218,7 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
                                     }
 
                                     // get all consented participants in this group
-                                    List<Participant> consentedParticipants = findConsentedParticipantsByGroupId(exposureGroupCondition.get().getGroup().getGroupId(), experimentConsentedParticipants);
+                                    List<Participant> consentedParticipants = findConsentedParticipantsByGroupId(exposureGroupCondition.get().getGroup().getGroupId(), data.experimentConsentedParticipants());
 
                                     if (CollectionUtils.isEmpty(consentedParticipants)) {
                                         return;
@@ -276,9 +283,9 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
      * @param resultsOutcomesRequestDto
      * @return
      */
-    private OutcomesExposures exposures(List<Outcome> outcomes) {
+    private OutcomesExposures exposures(List<Outcome> outcomes, OutcomesData data) {
         Map<String, List<Double>> outcomesExposuresScores = new HashMap<>();
-        List<Long> consentedParticipantIds = experimentConsentedParticipants.stream()
+        List<Long> consentedParticipantIds = data.experimentConsentedParticipants().stream()
             .map(Participant::getParticipantId)
             .toList();
 
@@ -368,28 +375,29 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
      * Retrieves and prepares necessary data for the results outcomes dashboard
      *
      * @param experiment
+     * @return this request's results data
      */
-    private void prepareData(Experiment experiment) {
-        experimentAssignments = assignmentRepository.findByExposure_Experiment_ExperimentId(experiment.getExperimentId());
+    private OutcomesData prepareData(Experiment experiment) {
+        List<Assignment> experimentAssignments = assignmentRepository.findByExposure_Experiment_ExperimentId(experiment.getExperimentId());
 
         List<Long> experimentAssignmentIds = experimentAssignments.stream()
             .map(Assignment::getAssignmentId)
             .toList();
 
-        allAssessmentsByAssignment = assessmentRepository.findByTreatment_Assignment_AssignmentIdIn(experimentAssignmentIds).stream()
+        Map<Long, List<Assessment>> allAssessmentsByAssignment = assessmentRepository.findByTreatment_Assignment_AssignmentIdIn(experimentAssignmentIds).stream()
             .collect(Collectors.groupingBy(assessment -> assessment.getTreatment().getAssignment().getAssignmentId()));
 
-        experimentConsentedParticipants = participantRepository.findByExperiment_ExperimentId(experiment.getExperimentId()).stream()
+        List<Participant> experimentConsentedParticipants = participantRepository.findByExperiment_ExperimentId(experiment.getExperimentId()).stream()
             .filter(participant -> !participant.isTestStudent())
             .filter(participant -> BooleanUtils.isTrue(participant.getConsent()))
             .toList();
 
-        experimentExposureGroupConditions = exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(experiment.getExperimentId());
-        experimentExposures = exposureRepository.findByExperiment_ExperimentId(experiment.getExperimentId());
+        List<ExposureGroupCondition> experimentExposureGroupConditions = exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(experiment.getExperimentId());
+        List<Exposure> experimentExposures = exposureRepository.findByExperiment_ExperimentId(experiment.getExperimentId());
 
-        experimentTreatments = treatmentRepository.findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(experiment.getExperimentId());
+        List<Treatment> experimentTreatments = treatmentRepository.findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(experiment.getExperimentId());
 
-        allTreatmentsByAssignment = treatmentRepository.findByAssignment_AssignmentIdInOrderByCondition_ConditionIdAsc(experimentAssignmentIds).stream()
+        Map<Long, List<Treatment>> allTreatmentsByAssignment = treatmentRepository.findByAssignment_AssignmentIdInOrderByCondition_ConditionIdAsc(experimentAssignmentIds).stream()
             .collect(Collectors.groupingBy(treatment -> treatment.getAssignment().getAssignmentId()));
 
         // assignments with no assessments/treatments won't have an entry from groupingBy; keep prior "always present" contract
@@ -397,6 +405,16 @@ public class ResultsOutcomesServiceImpl implements ResultsOutcomesService {
             allAssessmentsByAssignment.putIfAbsent(assignmentId, new ArrayList<>());
             allTreatmentsByAssignment.putIfAbsent(assignmentId, new ArrayList<>());
         }
+
+        return new OutcomesData(
+            allAssessmentsByAssignment,
+            allTreatmentsByAssignment,
+            experimentAssignments,
+            experimentConsentedParticipants,
+            experimentExposureGroupConditions,
+            experimentExposures,
+            experimentTreatments
+        );
     }
 
     private boolean hasOutcomes(ResultsOutcomesRequestDto resultsOutcomesRequestDto) {
