@@ -32,6 +32,9 @@ public class LmsAssignmentDeletionSchedulerServiceImpl implements LmsAssignmentD
     private final ObjectProvider<SchedulerClient> schedulerClient;
     private final LtiUserRepository ltiUserRepository;
     private final ApiClient apiClient;
+    // this bean's proxy, so delete() runs in its transaction when schedule() calls it: the
+    // instructor's LMS connection details are loaded lazily, which fails outside one
+    private final ObjectProvider<LmsAssignmentDeletionSchedulerService> self;
 
     @Value("${lms.assignment.delete.enabled:true}")
     private boolean enabled;
@@ -57,7 +60,7 @@ public class LmsAssignmentDeletionSchedulerServiceImpl implements LmsAssignmentD
         }
 
         try {
-            delete(deletion);
+            self.getObject().delete(deletion);
         } catch (ApiException | IOException e) {
             log.warn("The assignment [{}] (LMS ID: [{}]) was not deleted in the LMS", deletion.title(), deletion.lmsAssignmentId(), e);
         }

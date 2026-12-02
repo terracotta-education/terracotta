@@ -4,25 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-import com.github.kagkarlsson.scheduler.boot.autoconfigure.Jackson3Serializer;
-import com.github.kagkarlsson.scheduler.serializer.JavaSerializer;
+import com.github.kagkarlsson.scheduler.serializer.Serializer;
+
+import edu.iu.terracotta.config.DbSchedulerConfiguration;
 
 class LmsGradeSyncRetryTest {
 
-    // the JSON serializer, used when the app is configured with one
+    // the serializer the app stores task data with
     @Test
-    void testSurvivesTheJsonSerializer() {
-        Jackson3Serializer serializer = new Jackson3Serializer();
-        LmsGradeSyncRetry retry = new LmsGradeSyncRetry(42L, true);
-
-        assertEquals(retry, serializer.deserialize(LmsGradeSyncRetry.class, serializer.serialize(retry)));
-    }
-
-    // db-scheduler's default, which the app runs with: Java serialization. A record that wasn't
-    // Serializable failed here when the task was queued
-    @Test
-    void testSurvivesTheSchedulersDefaultSerializer() {
-        JavaSerializer serializer = new JavaSerializer();
+    void testSurvivesTheAppsSerializer() {
+        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerCustomizer().serializer().orElseThrow();
         LmsGradeSyncRetry retry = new LmsGradeSyncRetry(42L, true);
 
         assertEquals(retry, serializer.deserialize(LmsGradeSyncRetry.class, serializer.serialize(retry)));

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -32,6 +34,7 @@ import edu.iu.terracotta.connectors.generic.dao.repository.lti.LtiUserRepository
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorException;
 import edu.iu.terracotta.connectors.generic.service.api.ApiClient;
+import edu.iu.terracotta.runner.lmsassignmentdelete.LmsAssignmentDeletionSchedulerService;
 import edu.iu.terracotta.runner.lmsassignmentdelete.configuration.LmsAssignmentDeletionSchedulerRunner;
 import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 
@@ -46,12 +49,15 @@ class LmsAssignmentDeletionSchedulerServiceImplTest {
     @Mock private ApiClient apiClient;
     @Mock private LtiUserEntity instructor;
     @Mock private LmsAssignment lmsAssignment;
+    @Mock private ObjectProvider<LmsAssignmentDeletionSchedulerService> self;
 
     private LmsAssignmentDeletionSchedulerServiceImpl service;
 
     @BeforeEach
     void beforeEach() {
-        service = new LmsAssignmentDeletionSchedulerServiceImpl(schedulerClientProvider, ltiUserRepository, apiClient);
+        service = new LmsAssignmentDeletionSchedulerServiceImpl(schedulerClientProvider, ltiUserRepository, apiClient, self);
+        // the proxy, in the app; the service itself here
+        lenient().when(self.getObject()).thenReturn(service);
         ReflectionTestUtils.setField(service, "enabled", true);
     }
 
@@ -70,18 +76,32 @@ class LmsAssignmentDeletionSchedulerServiceImplTest {
         verifyNoInteractions(apiClient);
     }
 
-    // the task couldn't be stored (the data once failed to serialize): it's deleted now instead of
-    // being left in the LMS
+    // the task couldn't be stored (the data once couldn't be written to the table): it's deleted
+    // now instead of being left in the LMS
     @Test
     void testScheduleThatCantBeQueuedDeletesRightAway() throws Exception {
         when(schedulerClientProvider.getIfAvailable()).thenReturn(schedulerClient);
-        when(schedulerClient.scheduleIfNotExists(any(SchedulableInstance.class))).thenThrow(new IllegalStateException("Failed to serialize object"));
+        when(schedulerClient.scheduleIfNotExists(any(SchedulableInstance.class))).thenThrow(new IllegalStateException("Failed to add new execution"));
         when(ltiUserRepository.findById(7L)).thenReturn(Optional.of(instructor));
         when(apiClient.listAssignment(instructor, "course-1", "42")).thenReturn(Optional.of(lmsAssignment));
 
         service.schedule(DELETION);
 
         verify(apiClient).deleteAssignmentInLms(lmsAssignment, "course-1", instructor);
+    }
+
+    // through the proxy, so the delete has its transaction: calling delete() on itself skipped it,
+    // and loading the instructor's LMS connection details failed with no session
+    @Test
+    void testScheduleDeletesRightAwayThroughTheProxy() throws Exception {
+        LmsAssignmentDeletionSchedulerService proxy = mock(LmsAssignmentDeletionSchedulerService.class);
+        when(self.getObject()).thenReturn(proxy);
+        when(schedulerClientProvider.getIfAvailable()).thenReturn(null);
+
+        service.schedule(DELETION);
+
+        verify(proxy).delete(DELETION);
+        verifyNoInteractions(apiClient);
     }
 
     @Test
