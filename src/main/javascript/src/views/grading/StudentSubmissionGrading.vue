@@ -435,7 +435,6 @@ const submissionsStore = submissionModule();
 const configurationStore = configurationModule();
 const apiStore = apiModule();
 
-const maxPoints = ref(0);
 const downloadId = ref(null);
 const isSaving = ref(false);
 
@@ -856,12 +855,6 @@ const findSubmissionById = id => {
   );
 };
 
-const isSameAssessmentQuestion = questionId => {
-  return assessment.value?.questions
-    ?.map(question => question.questionId)
-    ?.includes(questionId);
-};
-
 const downloadFileResponse = async fileResponse => {
   downloadId.value = fileResponse.answerSubmissionId;
 
@@ -945,24 +938,6 @@ const loadSubmissionResponses = async submissionId => {
     questionScoreMap;
 
   updateCalculatedGrade(attempt);
-
-  if (attempt === currentAttempt.value) {
-    let sum = 0;
-
-    Object.keys(
-      attempt.questionScoreMap || {}
-    ).forEach(questionId => {
-      if (isSameAssessmentQuestion(questionId)) {
-        sum += Number(
-          attempt.questionScoreMap[
-            questionId
-          ] || 0
-        );
-      }
-    });
-
-    maxPoints.value = sum;
-  }
 
   attempt.loaded = true;
 };
