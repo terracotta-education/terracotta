@@ -9,8 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,8 +29,18 @@ import org.mockito.InjectMocks;
 import org.mockito.MockitoAnnotations;
 
 import edu.iu.terracotta.base.BaseTest;
+import edu.iu.terracotta.dao.entity.Assessment;
+import edu.iu.terracotta.dao.entity.Assignment;
+import edu.iu.terracotta.dao.entity.Experiment;
+import edu.iu.terracotta.dao.entity.Outcome;
+import edu.iu.terracotta.dao.entity.Question;
 import edu.iu.terracotta.dao.entity.Treatment;
+import edu.iu.terracotta.dao.model.distribute.export.AssessmentExport;
+import edu.iu.terracotta.dao.model.distribute.export.AssignmentExport;
 import edu.iu.terracotta.dao.model.distribute.export.Export;
+import edu.iu.terracotta.dao.model.distribute.export.OutcomeExport;
+import edu.iu.terracotta.dao.model.distribute.export.QuestionExport;
+import edu.iu.terracotta.dao.model.distribute.export.TreatmentExport;
 import edu.iu.terracotta.dao.model.dto.distribute.ExportDto;
 import edu.iu.terracotta.dao.model.enums.ParticipationTypes;
 import edu.iu.terracotta.exceptions.ExperimentExportException;
@@ -174,6 +186,72 @@ class ExperimentExportServiceImplTest extends BaseTest {
         assertEquals(1, export.getAssessments().size());
         assertEquals(2, export.getTreatments().size());
         assertNull(export.getTreatments().get(1).getAssessmentId());
+    }
+
+    // the service is a shared singleton; an export must not carry over or pick up another
+    // experiment's data (instructor exports and @Async course copies run side by side)
+    @Test
+    void testExportsOfDifferentExperimentsEachContainOnlyTheirOwnData() throws ExperimentExportException, IOException {
+        Experiment otherExperiment = mock(Experiment.class);
+        when(otherExperiment.getExperimentId()).thenReturn(2L);
+        when(otherExperiment.getUuid()).thenReturn(UUID.randomUUID());
+        when(otherExperiment.getTitle()).thenReturn("Other Experiment");
+        when(otherExperiment.getParticipationType()).thenReturn(ParticipationTypes.AUTO);
+        when(otherExperiment.getPlatformDeployment()).thenReturn(platformDeployment);
+        when(otherExperiment.getLtiContextEntity()).thenReturn(ltiContextEntity);
+
+        Assignment otherAssignment = mock(Assignment.class);
+        when(otherAssignment.getAssignmentId()).thenReturn(2L);
+        when(otherAssignment.getExposure()).thenReturn(exposure);
+        when(otherAssignment.getUuid()).thenReturn(UUID.randomUUID());
+        Assessment otherAssessment = mock(Assessment.class);
+        when(otherAssessment.getUuid()).thenReturn(UUID.randomUUID());
+        Treatment otherTreatment = mock(Treatment.class);
+        when(otherTreatment.getAssessment()).thenReturn(otherAssessment);
+        when(otherTreatment.getAssignment()).thenReturn(otherAssignment);
+        when(otherTreatment.getCondition()).thenReturn(condition);
+        when(otherTreatment.getUuid()).thenReturn(UUID.randomUUID());
+        when(otherAssessment.getTreatment()).thenReturn(otherTreatment);
+        Question otherQuestion = mock(Question.class);
+        when(otherQuestion.getAssessment()).thenReturn(otherAssessment);
+        when(otherQuestion.getUuid()).thenReturn(UUID.randomUUID());
+        Outcome otherOutcome = mock(Outcome.class);
+        when(otherOutcome.getExposure()).thenReturn(exposure);
+        when(otherOutcome.getUuid()).thenReturn(UUID.randomUUID());
+
+        when(treatmentRepository.findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(2L)).thenReturn(List.of(otherTreatment));
+        when(groupRepository.findByExperiment_ExperimentId(2L)).thenReturn(List.of());
+        when(questionRepository.findByAssessment_Treatment_Condition_Experiment_ExperimentId(2L)).thenReturn(List.of(otherQuestion));
+        when(answerMcRepository.findByQuestion_Assessment_Treatment_Condition_Experiment_ExperimentId(2L)).thenReturn(List.of());
+        when(exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(2L)).thenReturn(List.of());
+        when(outcomeRepository.findByExposure_Experiment_ExperimentId(2L)).thenReturn(List.of(otherOutcome));
+
+        experimentExportService.export(experiment);
+        experimentExportService.export(otherExperiment);
+
+        ArgumentCaptor<Export> captor = ArgumentCaptor.forClass(Export.class);
+        verify(fileStorageService, times(2)).createExperimentExportFile(any(ExportDto.class), captor.capture(), anyString(), anyLong());
+        Export first = captor.getAllValues().get(0);
+        Export second = captor.getAllValues().get(1);
+
+        assertEquals(experiment.getUuid().toString(), first.getExperiment().getId());
+        assertEquals(List.of(assignment.getUuid().toString()), first.getAssignments().stream().map(AssignmentExport::getId).toList());
+        assertEquals(List.of(question.getUuid().toString()), first.getQuestions().stream().map(QuestionExport::getId).toList());
+        assertEquals(List.of(outcome.getUuid().toString()), first.getOutcomes().stream().map(OutcomeExport::getId).toList());
+        assertEquals(1, first.getGroups().size());
+        assertEquals(1, first.getAnswersMc().size());
+
+        assertEquals(otherExperiment.getUuid().toString(), second.getExperiment().getId());
+        assertEquals(List.of(otherAssignment.getUuid().toString()), second.getAssignments().stream().map(AssignmentExport::getId).toList());
+        assertEquals(List.of(otherAssessment.getUuid().toString()), second.getAssessments().stream().map(AssessmentExport::getId).toList());
+        assertEquals(List.of(otherTreatment.getUuid().toString()), second.getTreatments().stream().map(TreatmentExport::getId).toList());
+        assertEquals(List.of(otherQuestion.getUuid().toString()), second.getQuestions().stream().map(QuestionExport::getId).toList());
+        assertEquals(List.of(otherOutcome.getUuid().toString()), second.getOutcomes().stream().map(OutcomeExport::getId).toList());
+        assertTrue(second.getGroups().isEmpty());
+        assertTrue(second.getAnswersMc().isEmpty());
+        assertTrue(second.getConditions().isEmpty());
+        assertTrue(second.getExposures().isEmpty());
+        verify(fileStorageService).createExperimentExportFile(any(ExportDto.class), any(Export.class), anyString(), eq(2L));
     }
 
     @Test

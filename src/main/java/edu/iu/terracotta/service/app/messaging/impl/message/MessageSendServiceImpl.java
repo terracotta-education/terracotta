@@ -154,8 +154,12 @@ public class MessageSendServiceImpl implements MessageSendService {
                             if (ltiUserEntity.getLmsUserId() == null) {
                                 // set LMS user ID for the user; needed for LMS create conversation request
                                 log.info("Setting LMS user ID: [{}] to Terracotta user ID: [{}]", batchEmail.getLmsUserId(), ltiUserEntity.getUserId());
-                                ltiUserEntity.setLmsUserId(batchEmail.getLmsUserId());
-                                ltiUserEntity = ltiUserRepository.save(ltiUserEntity);
+                                // one UPDATE that leaves entity_version alone, rather than saving the entity: a
+                                // student launching meanwhile updates this same row, and a version bump here
+                                // failed one of the two on its optimistic lock check
+                                ltiUserRepository.setLmsUserIdIfNull(ltiUserEntity.getUserId(), batchEmail.getLmsUserId());
+                                // re-read rather than set the field, so the flush below doesn't write the user again
+                                entityManager.refresh(ltiUserEntity);
                             }
 
                             long userId = ltiUserEntity.getUserId();

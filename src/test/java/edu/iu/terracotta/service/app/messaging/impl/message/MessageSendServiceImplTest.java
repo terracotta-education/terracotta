@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -181,6 +182,7 @@ public class MessageSendServiceImplTest extends BaseTest {
         assertEquals(1, recipients.size());
         assertEquals(recipient, recipients.get(0));
         verify(ltiUserRepository, never()).save(any(LtiUserEntity.class));
+        verify(ltiUserRepository, never()).setLmsUserIdIfNull(anyLong(), anyString());
     }
 
     @Test
@@ -191,13 +193,22 @@ public class MessageSendServiceImplTest extends BaseTest {
             .thenReturn(List.of(participantNoLmsId))
             .thenReturn(List.of());
         when(ltiUserRepository.findAllByEmailHashInAndPlatformDeployment_KeyId(any(), anyLong())).thenReturn(List.of(recipientNoLmsId));
-        when(ltiUserRepository.save(any(LtiUserEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(ltiUserRepository.setLmsUserIdIfNull(2L, "s1")).thenReturn(1);
+        // the refresh re-reads the row the update just wrote
+        doAnswer(invocation -> {
+            recipientNoLmsId.setLmsUserId("s1");
+            return null;
+        }).when(entityManager).refresh(recipientNoLmsId);
 
         List<LtiUserEntity> recipients = messageSendService.getRecipients(message);
 
         assertEquals(1, recipients.size());
         assertEquals("s1", recipientNoLmsId.getLmsUserId());
-        verify(ltiUserRepository).save(recipientNoLmsId);
+        // set by a single UPDATE, not by saving the entity, so it doesn't bump entity_version
+        // and fail a launch updating the same user on its optimistic lock check
+        verify(ltiUserRepository).setLmsUserIdIfNull(2L, "s1");
+        verify(entityManager).refresh(recipientNoLmsId);
+        verify(ltiUserRepository, never()).save(any(LtiUserEntity.class));
     }
 
     @Test

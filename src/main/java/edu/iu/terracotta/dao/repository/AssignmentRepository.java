@@ -3,11 +3,13 @@ package edu.iu.terracotta.dao.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
 import edu.iu.terracotta.dao.entity.Assignment;
+import jakarta.persistence.LockModeType;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -69,5 +71,12 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
     @Transactional
     @Query("UPDATE Assignment a SET a.lmsLineItemId = NULL, a.lmsLineItemResourceLinkId = NULL WHERE a.assignmentId = ?1 AND a.lmsLineItemId = ?2")
     int forgetLmsLineItem(long assignmentId, String lmsLineItemId);
+
+    // holds the assignment's row until the transaction ends, without reloading it or checking its
+    // version, so overlapping requests that create its treatments take turns (see TreatmentServiceImpl.postTreatment)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Transactional
+    @Query("SELECT a.assignmentId FROM Assignment a WHERE a.assignmentId = ?1")
+    Optional<Long> lockByAssignmentId(long assignmentId);
 
 }

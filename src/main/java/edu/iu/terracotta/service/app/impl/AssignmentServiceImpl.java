@@ -46,6 +46,7 @@ import edu.iu.terracotta.dao.repository.AssessmentRepository;
 import edu.iu.terracotta.dao.repository.AssignmentRepository;
 import edu.iu.terracotta.dao.repository.ExperimentRepository;
 import edu.iu.terracotta.dao.repository.ExposureRepository;
+import edu.iu.terracotta.dao.repository.ParticipantRepository;
 import edu.iu.terracotta.dao.repository.SubmissionRepository;
 import edu.iu.terracotta.dao.repository.TreatmentRepository;
 import edu.iu.terracotta.exceptions.AssignmentAttemptException;
@@ -79,6 +80,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 import jakarta.persistence.EntityManager;
@@ -116,6 +118,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final ExperimentRepository experimentRepository;
     private final ExposureRepository exposureRepository;
     private final LtiContextRepository ltiContextRepository;
+    private final ParticipantRepository participantRepository;
     private final LtiUserRepository ltiUserRepository;
     private final PlatformDeploymentRepository platformDeploymentRepository;
     private final SubmissionRepository submissionRepository;
@@ -405,7 +408,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<Object> launchAssignment(Long experimentId, SecuredInfo securedInfo)
             throws AssessmentNotMatchingException, ParticipantNotUpdatedException, AssignmentDatesException, DataServiceException, ApiException, IOException, GroupNotMatchingException,
                 ParticipantNotMatchingException, ConnectionException, AssignmentAttemptException, AssignmentNotMatchingException, ExperimentNotMatchingException, TerracottaConnectorException, IntegrationTokenNotFoundException {
@@ -414,7 +417,10 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
-    @Transactional
+    // READ_COMMITTED: after waiting on the participant lock below, the second of two overlapping requests
+    // must see what the first committed. Under REPEATABLE READ its reads would still come from the
+    // snapshot taken at its first read, before the wait
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<Object> launchAssignment(Long experimentId, SecuredInfo securedInfo, boolean preferLmsCheck)
             throws AssessmentNotMatchingException, ParticipantNotUpdatedException, AssignmentDatesException, DataServiceException, ApiException, IOException, GroupNotMatchingException,
                 ParticipantNotMatchingException, ConnectionException, AssignmentAttemptException, AssignmentNotMatchingException, ExperimentNotMatchingException, TerracottaConnectorException, IntegrationTokenNotFoundException {
@@ -428,6 +434,11 @@ public class AssignmentServiceImpl implements AssignmentService {
 
         //3. Check the assessment that belongs to this student
         Assessment assessment = assessmentService.getAssessmentForParticipant(participant, securedInfo);
+
+        // two launches by the same student at once (two tabs, or the LMS launching twice) would both
+        // find no open submission and both create one, using up an extra attempt. The second now
+        // waits here until the first commits, then finds the submission the first created
+        participantRepository.lockByParticipantId(participant.getParticipantId());
 
         //4. Maybe create the submission and return it (it must include info about the assessment)
         // First, try to find the submissions for this assessment and participant.

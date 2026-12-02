@@ -71,7 +71,8 @@
       <v-row>
         <v-btn
           @click="startExperiment"
-          :disabled="disableActions"
+          :loading="creatingExperiment"
+          :disabled="disableActions || creatingExperiment"
           class="experiment-btn"
           color="primary"
           elevation="0"
@@ -131,6 +132,10 @@ defineProps({
     required: true
   },
   disableActions: {
+    type: Boolean,
+    default: false
+  },
+  creatingExperiment: {
     type: Boolean,
     default: false
   }

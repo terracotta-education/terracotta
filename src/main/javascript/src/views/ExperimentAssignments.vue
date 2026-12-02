@@ -88,6 +88,7 @@
                   :can-delete-assignment="canDeleteAssignment"
                   :exposure-count="exposures.length"
                   :alert-statuses="alertStatuses"
+                  :adding-treatment-keys="addingTreatmentKeys"
                   @save-order="saveOrder($event, rows[eidx], exposure)"
                   @move="handleMoveComponent"
                   @edit="handleEditComponent(exposure.exposureId, $event)"
@@ -182,6 +183,9 @@ const tab = ref(0);
 const loaded = ref(false);
 const componentTableKey = ref(0);
 const dragAnnouncement = ref("");
+// "assignmentId:conditionId" keys with a treatment create in flight, so a double
+// click doesn't create two treatments for one condition
+const addingTreatmentKeys = ref([]);
 
 const rowType = {
   assignment: "assignment",
@@ -564,14 +568,9 @@ const handleEditTreatment = ({ row, treatment }) => {
 };
 
 // creates the missing treatment (and its assessment) for one condition on an
-// already-existing assignment, then hands off to the same builder Edit uses -
-// calls treatmentService directly rather than treatmentStore.createTreatment,
-// whose local cache check matches an existing treatment by assignmentId alone
-// (ignoring conditionId) - fine for that store method's original use (creating
-// every condition's treatment in parallel when an assignment is first made,
-// see CreateAssignment.vue), but it would incorrectly return an already-cached
-// treatment for a DIFFERENT condition on this same assignment if this handler
-// is used more than once across a session for the same assignment
+// already-existing assignment, then hands off to the same builder Edit uses.
+// It calls treatmentService directly, since the condition's treatment is known
+// to be missing here and the store's cache check has nothing to add
 const handleAddTreatment = async ({ row, condition }) => {
   if (row.type !== rowType.assignment) {
     createStatusAlert(
@@ -579,6 +578,14 @@ const handleAddTreatment = async ({ row, condition }) => {
     );
     return;
   }
+
+  const addingKey = `${row.assignmentId}:${condition.conditionId}`;
+
+  if (addingTreatmentKeys.value.includes(addingKey)) {
+    return;
+  }
+
+  addingTreatmentKeys.value = [...addingTreatmentKeys.value, addingKey];
 
   try {
     const treatmentResponse = await treatmentService.create(
@@ -607,12 +614,14 @@ const handleAddTreatment = async ({ row, condition }) => {
 
     createdTreatment.assessmentDto = assessmentResponse.data;
 
-    return goToBuilder(createdTreatment, row.assignmentId, row.exposureId);
+    return await goToBuilder(createdTreatment, row.assignmentId, row.exposureId);
   } catch (error) {
     console.error("handleAddTreatment | catch", error);
     createStatusAlert(
       statusAlert(alertStatuses.value.error, "There was a problem creating the treatment")
     );
+  } finally {
+    addingTreatmentKeys.value = addingTreatmentKeys.value.filter(key => key !== addingKey);
   }
 };
 

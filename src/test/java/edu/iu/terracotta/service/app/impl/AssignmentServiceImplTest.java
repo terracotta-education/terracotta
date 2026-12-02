@@ -3,6 +3,7 @@ package edu.iu.terracotta.service.app.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -71,6 +72,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -109,6 +111,7 @@ public class AssignmentServiceImplTest extends BaseTest {
                 experimentRepository,
                 exposureRepository,
                 ltiContextRepository,
+                participantRepository,
                 ltiUserRepository,
                 platformDeploymentRepository,
                 submissionRepository,
@@ -633,6 +636,24 @@ public class AssignmentServiceImplTest extends BaseTest {
         verify(experimentRepository).markStarted(anyLong(), any(Timestamp.class));
         verify(experimentRepository, never()).save(experiment);
         verify(entityManager).refresh(experiment);
+    }
+
+    // two launches by one student at once: the second waits on the participant's row, so it finds
+    // the submission the first created instead of creating its own
+    @Test
+    public void testLaunchAssignmentLocksTheParticipantBeforeLookingForAnOpenSubmission() throws Exception {
+        when(participant.getParticipantId()).thenReturn(5L);
+        when(submissionRepository.findByParticipant_IdAndAssessment_AssessmentId(anyLong(), anyLong())).thenReturn(Collections.emptyList());
+        when(submissionService.datesAllowed(anyLong(), anyLong(), any(SecuredInfo.class))).thenReturn(true);
+        when(submissionService.createNewSubmission(any(Assessment.class), any(Participant.class), any(SecuredInfo.class))).thenReturn(submission);
+        when(submissionService.toDto(any(Submission.class), anyBoolean(), anyBoolean())).thenReturn(submissionDto);
+
+        assignmentService.launchAssignment(1L, securedInfo, false);
+
+        InOrder inOrder = inOrder(participantRepository, submissionRepository, submissionService);
+        inOrder.verify(participantRepository).lockByParticipantId(5L);
+        inOrder.verify(submissionRepository).findByParticipant_IdAndAssessment_AssessmentId(eq(5L), anyLong());
+        inOrder.verify(submissionService).createNewSubmission(any(Assessment.class), any(Participant.class), any(SecuredInfo.class));
     }
 
     @Test

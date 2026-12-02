@@ -55,6 +55,7 @@ import edu.iu.terracotta.dao.entity.Exposure;
 import edu.iu.terracotta.dao.entity.Participant;
 import edu.iu.terracotta.dao.entity.Treatment;
 import edu.iu.terracotta.dao.entity.events.Event;
+import edu.iu.terracotta.dao.entity.messaging.container.MessageContainer;
 import edu.iu.terracotta.dao.entity.messaging.content.MessageContent;
 import edu.iu.terracotta.dao.entity.messaging.log.MessageLog;
 import edu.iu.terracotta.dao.entity.messaging.message.Message;
@@ -177,6 +178,14 @@ public class ExportServiceImplTest extends BaseTest {
         when(outcome.getLmsType()).thenReturn(LmsType.discussion_topic);
     }
 
+    private ExportServiceImpl.ExportData emptyExportData() {
+        return new ExportServiceImpl.ExportData(List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
+    private ExportServiceImpl.ExportData treatmentsExportData(List<Treatment> treatments) {
+        return new ExportServiceImpl.ExportData(List.of(), List.of(), treatments, List.of(), List.of());
+    }
+
     @Test
     public void testMapResponsePosition() {
         doCallRealMethod().when(exportService).mapResponsePosition(anyLong(), anyLong(), anyList());
@@ -290,7 +299,7 @@ public class ExportServiceImplTest extends BaseTest {
         when(participant.getGroup()).thenReturn(null);
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleOutcomesCsv", 1L, securedInfo, files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleOutcomesCsv", 1L, securedInfo, emptyExportData(), files);
 
         verify(participantService).refreshParticipantsIfStale(1L);
         String content = Files.readString(Path.of(files.get(OutcomesCsv.FILENAME)));
@@ -299,10 +308,10 @@ public class ExportServiceImplTest extends BaseTest {
 
     @Test
     public void testHandleOutcomesCsvWritesConditionRowWhenParticipantGroupIsAssigned() throws Exception {
-        ReflectionTestUtils.setField(exportService, "exposureGroupConditions", List.of(exposureGroupCondition));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(exposureGroupCondition), List.of(), List.of(), List.of(), List.of());
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleOutcomesCsv", 1L, securedInfo, files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleOutcomesCsv", 1L, securedInfo, exportData, files);
 
         String content = Files.readString(Path.of(files.get(OutcomesCsv.FILENAME)));
         assertTrue(content.contains(condition.getName()));
@@ -316,7 +325,7 @@ public class ExportServiceImplTest extends BaseTest {
         when(participant.getGroup()).thenReturn(null);
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleOutcomesCsv", 1L, securedInfo, files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleOutcomesCsv", 1L, securedInfo, emptyExportData(), files);
 
         verify(participantService, never()).refreshParticipantsIfStale(anyLong());
         assertTrue(files.containsKey(OutcomesCsv.FILENAME));
@@ -330,14 +339,12 @@ public class ExportServiceImplTest extends BaseTest {
     public void testHandleParticipantTreatmentCsvWritesRowAndAppendsOnSecondCall() throws Exception {
         Long participantId = participant.getParticipantId();
         when(submissionService.getScoresFromMultipleSubmissions(anyList(), any(Assessment.class))).thenReturn(Map.of(participantId, 4.5F));
-        ReflectionTestUtils.setField(exportService, "exposureGroupConditions", List.of(exposureGroupCondition));
-        ReflectionTestUtils.setField(exportService, "assignments", List.of(assignment));
-        ReflectionTestUtils.setField(exportService, "treatments", List.of(treatment));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(exposureGroupCondition), List.of(assignment), List.of(treatment), List.of(), List.of());
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), exportData, files);
         String firstPath = files.get(ParticipantTreatmentCsv.FILENAME);
-        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), exportData, files);
 
         // second call must append to the same file rather than creating a new one / rewriting the header
         assertEquals(firstPath, files.get(ParticipantTreatmentCsv.FILENAME));
@@ -348,11 +355,25 @@ public class ExportServiceImplTest extends BaseTest {
     }
 
     @Test
+    public void testHandleParticipantTreatmentCsvWritesTheAssignmentsDueDate() throws Exception {
+        Long participantId = participant.getParticipantId();
+        when(submissionService.getScoresFromMultipleSubmissions(anyList(), any(Assessment.class))).thenReturn(Map.of(participantId, 4.5F));
+        when(assignment.getDueDate()).thenReturn(Timestamp.valueOf("2026-12-15 23:59:00"));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(exposureGroupCondition), List.of(assignment), List.of(treatment), List.of(), List.of());
+
+        Map<String, String> files = new HashMap<>();
+        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), exportData, files);
+
+        String content = Files.readString(Path.of(files.get(ParticipantTreatmentCsv.FILENAME)));
+        assertTrue(content.contains("2026-12-15 23:59:00"));
+    }
+
+    @Test
     public void testHandleParticipantTreatmentCsvWritesNoRowsWhenParticipantNotConsented() throws Exception {
         when(participant.getConsent()).thenReturn(false);
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), emptyExportData(), files);
 
         String content = Files.readString(Path.of(files.get(ParticipantTreatmentCsv.FILENAME)));
         assertEquals(1, content.lines().count());
@@ -374,10 +395,10 @@ public class ExportServiceImplTest extends BaseTest {
         when(assessment.getHtml()).thenReturn(instructions);
         when(assessment.getNumOfSubmissions()).thenReturn(3);
         when(assignment.getHoursBetweenSubmissions()).thenReturn(2F);
-        ReflectionTestUtils.setField(exportService, "treatments", List.of(treatment));
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(List.of(treatment));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
         List<String[]> rows = readTreatmentCsv(files);
 
         assertArrayEquals(
@@ -404,10 +425,10 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testHandleTreatmentCsvUsesNaForBlankInstructions() throws Exception {
         when(assessment.getHtml()).thenReturn("  ");
-        ReflectionTestUtils.setField(exportService, "treatments", List.of(treatment));
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(List.of(treatment));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
 
         assertEquals("N/A", readTreatmentCsv(files).get(1)[TreatmentCsv.TREATMENT_INSTRUCTIONS.ordinal()]);
     }
@@ -415,10 +436,10 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testHandleTreatmentCsvLeavesOutDeletedAssignments() throws Exception {
         when(assignment.getSoftDeleted()).thenReturn(true);
-        ReflectionTestUtils.setField(exportService, "treatments", List.of(treatment));
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(List.of(treatment));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
 
         assertEquals(1, readTreatmentCsv(files).size());
     }
@@ -445,9 +466,7 @@ public class ExportServiceImplTest extends BaseTest {
 
     @Test
     public void testHandleTreatmentCsvSortsByExposureThenAssignmentThenCondition() throws Exception {
-        ReflectionTestUtils.setField(
-            exportService,
-            "treatments",
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(
             List.of(
                 mockTreatment(1L, 2L, 10L, 1L),
                 mockTreatment(2L, 1L, 20L, 2L),
@@ -457,7 +476,7 @@ public class ExportServiceImplTest extends BaseTest {
         );
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
 
         List<String> treatmentIds = readTreatmentCsv(files).stream()
             .skip(1)
@@ -474,10 +493,10 @@ public class ExportServiceImplTest extends BaseTest {
         Timestamp dueDate = Timestamp.valueOf("2026-11-20 23:59:00");
         when(bareTreatment.getAssignment().getDueDate()).thenReturn(dueDate);
         when(bareTreatment.getCondition().getName()).thenReturn(" ");
-        ReflectionTestUtils.setField(exportService, "treatments", List.of(bareTreatment));
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(List.of(bareTreatment));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
         String[] row = readTreatmentCsv(files).get(1);
 
         assertEquals(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(dueDate), row[TreatmentCsv.ASSIGNMENT_DUE_DATE.ordinal()]);
@@ -492,20 +511,20 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testHandleTreatmentCsvShowsUnlimitedAttempts() throws Exception {
         when(assessment.getNumOfSubmissions()).thenReturn(0);
-        ReflectionTestUtils.setField(exportService, "treatments", List.of(treatment));
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(List.of(treatment));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
 
         assertEquals("unlimited", readTreatmentCsv(files).get(1)[TreatmentCsv.ATTEMPTS_ALLOWED.ordinal()]);
     }
 
     @Test
     public void testHandleTreatmentCsvWritesOnlyTheHeaderWithoutTreatments() throws Exception {
-        ReflectionTestUtils.setField(exportService, "treatments", null);
+        ExportServiceImpl.ExportData exportData = treatmentsExportData(null);
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleTreatmentCsv", exportData, files);
         List<String[]> rows = readTreatmentCsv(files);
 
         assertEquals(1, rows.size());
@@ -676,7 +695,7 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testHandleMessagesCsvReturnsEarlyWhenNoMessageLogs() throws Exception {
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessagesCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessagesCsv", 1L, "course-1", emptyExportData(), files);
 
         String content = Files.readString(Path.of(files.get(MessagesCsv.FILENAME)));
         assertEquals(1, content.lines().count());
@@ -695,10 +714,10 @@ public class ExportServiceImplTest extends BaseTest {
         when(message.getId()).thenReturn(5L);
         when(message.getConfiguration()).thenReturn(messageConfiguration);
         when(messageConfiguration.getType()).thenReturn(MessageType.EMAIL);
-        ReflectionTestUtils.setField(exportService, "messageLogs", List.of(messageLog));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(), List.of(), List.of(), List.of(message), List.of(messageLog));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessagesCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessagesCsv", 1L, "course-1", exportData, files);
 
         String content = Files.readString(Path.of(files.get(MessagesCsv.FILENAME)));
         assertTrue(content.contains("Subject line"));
@@ -710,10 +729,10 @@ public class ExportServiceImplTest extends BaseTest {
         LtiUserEntity unknownUser = mock(LtiUserEntity.class);
         when(unknownUser.getUserId()).thenReturn(999L);
         when(messageLog.getRecipient()).thenReturn(unknownUser);
-        ReflectionTestUtils.setField(exportService, "messageLogs", List.of(messageLog));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(), List.of(), List.of(), List.of(message), List.of(messageLog));
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessagesCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessagesCsv", 1L, "course-1", exportData, files);
 
         String content = Files.readString(Path.of(files.get(MessagesCsv.FILENAME)));
         assertEquals(1, content.lines().count());
@@ -726,7 +745,7 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testHandleMessageContentCsvReturnsEarlyWhenNoMessages() throws Exception {
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessageContentCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessageContentCsv", 1L, "course-1", emptyExportData(), files);
 
         String content = Files.readString(Path.of(files.get(MessageContentCsv.FILENAME)));
         assertEquals(1, content.lines().count());
@@ -738,10 +757,10 @@ public class ExportServiceImplTest extends BaseTest {
         when(message.getContent()).thenReturn(messageContent);
         when(messageContent.getHtml()).thenReturn("<p>body</p>");
         when(messageContentService.prepareBodyHtmlForExport("<p>body</p>")).thenReturn("sanitized body");
-        ReflectionTestUtils.setField(exportService, "messages", List.of(message));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(), List.of(), List.of(), List.of(message), List.of());
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessageContentCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessageContentCsv", 1L, "course-1", exportData, files);
 
         String content = Files.readString(Path.of(files.get(MessageContentCsv.FILENAME)));
         assertTrue(content.contains("sanitized body"));
@@ -754,7 +773,7 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testHandleMessageConditionsCsvReturnsEarlyWhenNoMessages() throws Exception {
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessageConditionsCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessageConditionsCsv", 1L, "course-1", emptyExportData(), files);
 
         String content = Files.readString(Path.of(files.get(MessageConditions.FILENAME)));
         assertEquals(1, content.lines().count());
@@ -774,10 +793,10 @@ public class ExportServiceImplTest extends BaseTest {
         when(messageRecipientRule.getLmsAssignmentId()).thenReturn("assign-1");
         when(messageRecipientRule.getComparison()).thenReturn(MessageRuleComparison.EQUALS);
         when(messageRecipientRule.getValue()).thenReturn("42");
-        ReflectionTestUtils.setField(exportService, "messages", List.of(message));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(), List.of(), List.of(), List.of(message), List.of());
 
         Map<String, String> files = new HashMap<>();
-        ReflectionTestUtils.invokeMethod(exportService, "handleMessageConditionsCsv", 1L, "course-1", files);
+        ReflectionTestUtils.invokeMethod(exportService, "handleMessageConditionsCsv", 1L, "course-1", exportData, files);
 
         String content = Files.readString(Path.of(files.get(MessageConditions.FILENAME)));
         assertTrue(content.contains("assign-1"));
@@ -849,16 +868,14 @@ public class ExportServiceImplTest extends BaseTest {
     @Test
     public void testIsEventExportAllowed() {
         ReflectionTestUtils.setField(exportService, "eventsOutputEnabled", true);
-        ReflectionTestUtils.setField(exportService, "consentedParticipantsCount", 10L);
         ReflectionTestUtils.setField(exportService, "eventsOutputParticipantThreshold", 400);
-        assertTrue((boolean) ReflectionTestUtils.invokeMethod(exportService, "isEventExportAllowed"));
+        assertTrue((boolean) ReflectionTestUtils.invokeMethod(exportService, "isEventExportAllowed", 10L));
 
         ReflectionTestUtils.setField(exportService, "eventsOutputEnabled", false);
-        assertFalse((boolean) ReflectionTestUtils.invokeMethod(exportService, "isEventExportAllowed"));
+        assertFalse((boolean) ReflectionTestUtils.invokeMethod(exportService, "isEventExportAllowed", 10L));
 
         ReflectionTestUtils.setField(exportService, "eventsOutputEnabled", true);
-        ReflectionTestUtils.setField(exportService, "consentedParticipantsCount", 1000L);
-        assertFalse((boolean) ReflectionTestUtils.invokeMethod(exportService, "isEventExportAllowed"));
+        assertFalse((boolean) ReflectionTestUtils.invokeMethod(exportService, "isEventExportAllowed", 1000L));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -913,10 +930,10 @@ public class ExportServiceImplTest extends BaseTest {
         when(assignmentRepository.findByExposure_Experiment_ExperimentId(anyLong())).thenReturn(List.of(assignment));
         when(ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(anyString(), anyLong())).thenReturn(ltiUserEntity);
 
-        ReflectionTestUtils.invokeMethod(exportService, "prepareData", 1L, securedInfo);
+        ExportServiceImpl.ExportData exportData = ReflectionTestUtils.invokeMethod(exportService, "prepareData", 1L, securedInfo);
 
         verify(assignmentTreatmentService).setAssignmentDtoAttrs(assignment, securedInfo.getLmsCourseId(), ltiUserEntity);
-        assertEquals(List.of(assignment), ReflectionTestUtils.getField(exportService, "assignments"));
+        assertEquals(List.of(assignment), exportData.assignments());
     }
 
     @Test
@@ -928,6 +945,72 @@ public class ExportServiceImplTest extends BaseTest {
         ReflectionTestUtils.invokeMethod(exportService, "prepareData", 1L, securedInfo);
 
         verify(assignmentTreatmentService).setAssignmentDtoAttrs(assignment, securedInfo.getLmsCourseId(), ltiUserEntity);
+    }
+
+    private Message mockMessage(long messageId, String html) {
+        MessageContent content = mock(MessageContent.class);
+        when(content.getHtml()).thenReturn(html);
+
+        Message mockedMessage = mock(Message.class);
+        when(mockedMessage.getId()).thenReturn(messageId);
+        when(mockedMessage.getContent()).thenReturn(content);
+        when(mockedMessage.getConfiguration()).thenReturn(messageConfiguration);
+        when(mockedMessage.getRuleSets()).thenReturn(List.of());
+
+        return mockedMessage;
+    }
+
+    private MessageLog mockMessageLog(Message logMessage, String subject) {
+        MessageLog mockedMessageLog = mock(MessageLog.class);
+        when(mockedMessageLog.getMessage()).thenReturn(logMessage);
+        when(mockedMessageLog.getRecipient()).thenReturn(ltiUserEntity);
+        when(mockedMessageLog.getConditionName()).thenReturn("Condition A");
+        when(mockedMessageLog.getMessageSubject()).thenReturn(subject);
+        when(mockedMessageLog.getCreatedAt()).thenReturn(new Timestamp(System.currentTimeMillis()));
+
+        return mockedMessageLog;
+    }
+
+    // experiment 1 has message 100, experiment 2 has message 200
+    private void stubMessagesForTwoExperiments(Message firstMessage, MessageLog firstMessageLog, Message secondMessage, MessageLog secondMessageLog) {
+        MessageContainer firstContainer = mock(MessageContainer.class);
+        when(firstContainer.getMessages()).thenReturn(List.of(firstMessage));
+        MessageContainer secondContainer = mock(MessageContainer.class);
+        when(secondContainer.getMessages()).thenReturn(List.of(secondMessage));
+
+        when(containerRepository.findAllByExposure_Experiment_ExperimentIdAndOwner_LmsUserId(eq(1L), anyString())).thenReturn(List.of(firstContainer));
+        when(containerRepository.findAllByExposure_Experiment_ExperimentIdAndOwner_LmsUserId(eq(2L), anyString())).thenReturn(List.of(secondContainer));
+        when(messageLogRepository.findAllByMessage_IdIn(List.of(100L))).thenReturn(List.of(firstMessageLog));
+        when(messageLogRepository.findAllByMessage_IdIn(List.of(200L))).thenReturn(List.of(secondMessageLog));
+        when(messageConfiguration.getType()).thenReturn(MessageType.EMAIL);
+        when(messageConfiguration.getRecipientMatchType()).thenReturn(MessageRecipientMatchType.INCLUDE);
+        when(messageContentService.prepareBodyHtmlForExport(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private List<String> readFirstColumnAfterHeader(String path) throws Exception {
+        try (CSVReader reader = new CSVReader(new FileReader(path))) {
+            return reader.readAll().stream()
+                .skip(1)
+                .map(row -> row[0])
+                .toList();
+        }
+    }
+
+    @Test
+    public void testPrepareDataHoldsOnlyThatExperimentsMessages() throws Exception {
+        Message firstMessage = mockMessage(100L, "<p>first course</p>");
+        MessageLog firstMessageLog = mockMessageLog(firstMessage, "First subject");
+        Message secondMessage = mockMessage(200L, "<p>second course</p>");
+        MessageLog secondMessageLog = mockMessageLog(secondMessage, "Second subject");
+        stubMessagesForTwoExperiments(firstMessage, firstMessageLog, secondMessage, secondMessageLog);
+
+        ExportServiceImpl.ExportData firstExportData = ReflectionTestUtils.invokeMethod(exportService, "prepareData", 1L, securedInfo);
+        ExportServiceImpl.ExportData secondExportData = ReflectionTestUtils.invokeMethod(exportService, "prepareData", 2L, securedInfo);
+
+        assertEquals(List.of(firstMessage), firstExportData.messages());
+        assertEquals(List.of(firstMessageLog), firstExportData.messageLogs());
+        assertEquals(List.of(secondMessage), secondExportData.messages());
+        assertEquals(List.of(secondMessageLog), secondExportData.messageLogs());
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -972,6 +1055,33 @@ public class ExportServiceImplTest extends BaseTest {
         assertFalse(files.containsKey(MessageContentCsv.FILENAME));
         assertFalse(files.containsKey(MessageConditions.FILENAME));
         assertFalse(files.containsKey(EventPersonalIdentifiers.FILENAME));
+    }
+
+    // the service is a singleton, so an earlier export's messages must not show up in a later one
+    @Test
+    public void testGetFilesDoesNotCarryMessagesIntoTheNextExport() throws Exception {
+        when(experimentRepository.findByExperimentId(anyLong())).thenReturn(experiment);
+        when(featureService.isFeatureEnabled(eq(FeatureType.MESSAGING), anyLong())).thenReturn(true);
+        // every export sees the participant on its first page
+        when(participantRepository.findByExperiment_ExperimentId(anyLong(), any(Pageable.class)))
+            .thenAnswer(invocation -> ((Pageable) invocation.getArgument(1)).getPageNumber() == 0 ? List.of(participant) : List.of());
+        Message firstMessage = mockMessage(100L, "<p>first course</p>");
+        MessageLog firstMessageLog = mockMessageLog(firstMessage, "First subject");
+        Message secondMessage = mockMessage(200L, "<p>second course</p>");
+        MessageLog secondMessageLog = mockMessageLog(secondMessage, "Second subject");
+        stubMessagesForTwoExperiments(firstMessage, firstMessageLog, secondMessage, secondMessageLog);
+
+        Map<String, String> firstFiles = exportService.getFiles(1L, securedInfo);
+        Map<String, String> secondFiles = exportService.getFiles(2L, securedInfo);
+
+        assertEquals(List.of("100"), readFirstColumnAfterHeader(firstFiles.get(MessageContentCsv.FILENAME)));
+        assertEquals(List.of("100"), readFirstColumnAfterHeader(firstFiles.get(MessagesCsv.FILENAME)));
+        assertEquals(List.of("200"), readFirstColumnAfterHeader(secondFiles.get(MessageContentCsv.FILENAME)));
+        assertEquals(List.of("200"), readFirstColumnAfterHeader(secondFiles.get(MessagesCsv.FILENAME)));
+
+        String secondContent = Files.readString(Path.of(secondFiles.get(MessageContentCsv.FILENAME)));
+        assertFalse(secondContent.contains("first course"));
+        assertFalse(Files.readString(Path.of(secondFiles.get(MessagesCsv.FILENAME))).contains("First subject"));
     }
 
 }

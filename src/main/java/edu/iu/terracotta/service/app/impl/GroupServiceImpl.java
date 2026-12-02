@@ -25,6 +25,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -151,8 +152,15 @@ public class GroupServiceImpl implements GroupService {
     // TODO ASSIGN STUDENTS TO GROUPS WILL HAPPEN IN THE FIRST LAUNCH OF THE STUDENT EXCEPT IF MANUAL
 
     @Override
-    @Transactional
+    // READ_COMMITTED: after waiting on the experiment lock below, the second of two overlapping
+    // requests must see what the first committed. Under REPEATABLE READ its reads would still come
+    // from the snapshot taken at its first read, before the wait
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void createAndAssignGroupsToConditionsAndExposures(Long experimentId, SecuredInfo securedInfo, boolean isCustom) throws DataServiceException {
+        // two calls at once (a double click on the participation step) would both find no groups and
+        // both create a full set, and a student's launch then finds two groups for one condition. The
+        // second now waits here for the first to commit, then finds its groups
+        experimentRepository.lockByExperimentId(experimentId);
         Optional<Experiment> experiment = experimentRepository.findById(experimentId);
 
         if (experiment.isEmpty()) {

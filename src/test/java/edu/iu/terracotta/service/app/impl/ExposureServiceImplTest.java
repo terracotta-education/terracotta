@@ -1,5 +1,7 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -162,6 +164,16 @@ public class ExposureServiceImplTest extends BaseTest {
         Exception exception = assertThrows(DataServiceException.class, () -> exposureService.createExposures(1L));
 
         assertEquals("The experiment for the exposure does not exist", exception.getMessage());
+    }
+
+    // two calls at once: the second waits on the experiment's row before looking for exposure sets
+    @Test
+    public void testCreateExposuresLocksTheExperimentFirst() throws Exception {
+        exposureService.createExposures(1L);
+
+        InOrder inOrder = inOrder(experimentRepository);
+        inOrder.verify(experimentRepository).lockByExperimentId(1L);
+        inOrder.verify(experimentRepository).findById(1L);
     }
 
     @Test
