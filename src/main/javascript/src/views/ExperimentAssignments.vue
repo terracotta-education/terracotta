@@ -568,14 +568,9 @@ const handleEditTreatment = ({ row, treatment }) => {
 };
 
 // creates the missing treatment (and its assessment) for one condition on an
-// already-existing assignment, then hands off to the same builder Edit uses -
-// calls treatmentService directly rather than treatmentStore.createTreatment,
-// whose local cache check matches an existing treatment by assignmentId alone
-// (ignoring conditionId) - fine for that store method's original use (creating
-// every condition's treatment in parallel when an assignment is first made,
-// see CreateAssignment.vue), but it would incorrectly return an already-cached
-// treatment for a DIFFERENT condition on this same assignment if this handler
-// is used more than once across a session for the same assignment
+// already-existing assignment, then hands off to the same builder Edit uses.
+// It calls treatmentService directly, since the condition's treatment is known
+// to be missing here and the store's cache check has nothing to add
 const handleAddTreatment = async ({ row, condition }) => {
   if (row.type !== rowType.assignment) {
     createStatusAlert(

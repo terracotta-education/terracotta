@@ -16,10 +16,13 @@ export const treatment = defineStore("treatment", {
   actions: {
     async createTreatment(payload) {
       try {
-        const assignmentId = payload[2];
+        const [, conditionId, assignmentId] = payload;
 
+        // an assignment has one treatment per condition, so a cached one only counts if it's for
+        // this condition too: matching on the assignment alone handed back another condition's
+        // treatment when a second condition's was created in the same session
         const treat = this.treatments.find(
-          t => t.assignmentId === assignmentId
+          t => t.assignmentId === assignmentId && t.conditionId === conditionId
         );
 
         if (treat) {
