@@ -921,9 +921,10 @@ public class SubmissionServiceImpl implements SubmissionService {
         for (LineItem lineItem : lineItems.getLineItemList()) {
             // a gradebook column added by hand in the LMS has no resource link
             if (assignment.getResourceLinkId() != null && assignment.getResourceLinkId().equals(lineItem.getResourceLinkId())) {
-                assignment.setLmsLineItemId(lineItem.getId());
-                assignment.setLmsLineItemResourceLinkId(assignment.getResourceLinkId());
-                assignmentRepository.save(assignment);
+                // saved with one statement, and the loaded assignment is left as it was so that
+                // committing this transaction doesn't save it too: several grades for this
+                // assignment can be sending at once (see AssignmentRepository.saveLmsLineItem)
+                assignmentRepository.saveLmsLineItem(assignment.getAssignmentId(), lineItem.getId(), assignment.getResourceLinkId());
 
                 return lineItem.getId();
             }
@@ -940,9 +941,7 @@ public class SubmissionServiceImpl implements SubmissionService {
             return;
         }
 
-        assignment.setLmsLineItemId(null);
-        assignment.setLmsLineItemResourceLinkId(null);
-        assignmentRepository.save(assignment);
+        assignmentRepository.forgetLmsLineItem(assignment.getAssignmentId(), assignment.getLmsLineItemId());
     }
 
     private void createIntegrationLaunchUrl(Submission submission) {

@@ -835,9 +835,10 @@ public class SubmissionServiceImplTest extends BaseTest {
         submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
 
         verify(advantageAgsService).getLineItems(any(), any());
-        verify(assignment).setLmsLineItemId("1");
-        verify(assignment).setLmsLineItemResourceLinkId(RESOURCE_LINK_ID);
-        verify(assignmentRepository).save(assignment);
+        verify(assignmentRepository).saveLmsLineItem(assignment.getAssignmentId(), "1", RESOURCE_LINK_ID);
+        // a versioned save of the whole assignment fails when grades for it are sent at once
+        verify(assignmentRepository, never()).save(assignment);
+        verify(assignment, never()).setLmsLineItemId(any());
         verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
     }
 
@@ -875,9 +876,8 @@ public class SubmissionServiceImplTest extends BaseTest {
 
         assertThrows(ConnectionException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
 
-        verify(assignment).setLmsLineItemId(null);
-        verify(assignment).setLmsLineItemResourceLinkId(null);
-        verify(assignmentRepository).save(assignment);
+        verify(assignmentRepository).forgetLmsLineItem(assignment.getAssignmentId(), "https://canvas.example.com/api/lti/courses/1/line_items/7");
+        verify(assignmentRepository, never()).save(assignment);
     }
 
     @Test
@@ -887,7 +887,7 @@ public class SubmissionServiceImplTest extends BaseTest {
 
         assertThrows(ConnectionException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
 
-        verify(assignment, never()).setLmsLineItemId(null);
+        verify(assignmentRepository, never()).forgetLmsLineItem(anyLong(), any());
     }
 
     // createNewSubmission: createIntegrationLaunchUrl swallows NoSubmissionsException
