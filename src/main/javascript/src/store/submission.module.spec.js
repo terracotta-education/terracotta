@@ -176,7 +176,8 @@ describe("submission store", () => {
       resolveFirst({ data: { answer: "first" } });
       const firstResult = await firstCall;
 
-      expect(firstResult).toEqual({ answer: "second" });
+      // the caller still gets its own response, it just doesn't land in the store
+      expect(firstResult).toEqual({ answer: "first" });
       expect(store.studentResponse).toEqual({ answer: "second" });
     });
   });

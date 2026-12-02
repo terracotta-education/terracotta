@@ -70,6 +70,21 @@ describe("ZeroState", () => {
     });
   });
 
+  it("shows the create button busy and ignores clicks while an experiment is being created", async () => {
+    const wrapper = mountComponent(ZeroState, {
+      props: { ...baseProps, creatingExperiment: true }
+    });
+
+    const createButton = wrapper.findComponent(".experiment-btn");
+
+    expect(createButton.props("loading")).toBe(true);
+    expect(createButton.attributes("disabled")).toBeDefined();
+
+    await createButton.trigger("click");
+
+    expect(wrapper.emitted("startExperiment")).toBeFalsy();
+  });
+
   it("renders no import request alerts when the list is empty", () => {
     const wrapper = mountComponent(ZeroState, { props: baseProps });
 

@@ -36,6 +36,8 @@ import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -163,6 +165,11 @@ public class AnswerSubmissionServiceImpl implements AnswerSubmissionService {
         }
     }
 
+    @Override
+    // READ_COMMITTED: after waiting on the question submission lock below, the second of two
+    // overlapping requests must see what the first committed. Under REPEATABLE READ its reads would
+    // still come from the snapshot taken at its first read, before the wait
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<AnswerSubmissionDto> postAnswerSubmissions(List<AnswerSubmissionDto> answerSubmissionDtoList)
             throws IdMissingException, ExceedingLimitException, TypeNotSupportedException, IdInPostException, DataServiceException, IOException {
         List<AnswerSubmissionDto> returnedDtoList = new ArrayList<>();
@@ -173,6 +180,12 @@ public class AnswerSubmissionServiceImpl implements AnswerSubmissionService {
             }
 
             Long questionSubmissionId = resolveQuestionSubmissionId(answerSubmissionDto.getQuestionSubmissionId());
+
+            // two answers to one question at once (two tabs) would both find none and both save one.
+            // The second now waits here for the first to commit, then finds its answer
+            if (questionSubmissionId != null) {
+                questionSubmissionRepository.lockByQuestionSubmissionId(questionSubmissionId);
+            }
 
             if (existsByQuestionSubmissionId(questionSubmissionId)) {
                 throw new ExceedingLimitException("Error 145: Multiple choice and essay questions can only have one answer submission.");

@@ -451,6 +451,43 @@ describe("Home", () => {
     });
   });
 
+  it("creates one experiment when New Experiment is double clicked, disabling both create buttons meanwhile", async () => {
+    let resolveCreate;
+    experimentService.create.mockReturnValue(
+      new Promise(resolve => {
+        resolveCreate = resolve;
+      })
+    );
+
+    const wrapper = mountComponent(Home);
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain("New Experiment");
+    });
+
+    const newExperimentButton = wrapper
+      .findAll("button")
+      .find(button => button.text() === "New Experiment");
+    const zeroState = wrapper.findComponent({ name: "ZeroState" });
+
+    newExperimentButton.trigger("click");
+    newExperimentButton.trigger("click");
+    // the zero state's create button goes through the same handler
+    zeroState.vm.$emit("startExperiment");
+    await wrapper.vm.$nextTick();
+
+    expect(experimentService.create).toHaveBeenCalledTimes(1);
+    expect(newExperimentButton.attributes("disabled")).toBeDefined();
+    expect(zeroState.props("creatingExperiment")).toBe(true);
+
+    resolveCreate({ data: { experimentId: 42 } });
+
+    await vi.waitFor(() => {
+      expect(push).toHaveBeenCalledTimes(1);
+    });
+    expect(experimentService.create).toHaveBeenCalledTimes(1);
+  });
+
   it("deletes an experiment after confirmation", async () => {
     experimentService.getAll.mockResolvedValue({
       status: 200,

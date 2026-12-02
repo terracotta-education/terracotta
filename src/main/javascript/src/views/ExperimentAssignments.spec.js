@@ -562,6 +562,36 @@ describe("ExperimentAssignments", () => {
     });
   });
 
+  it("ignores a repeat add-treatment for the same condition while the first create is still running", async () => {
+    let resolveCreate;
+    treatmentService.create.mockReturnValue(
+      new Promise(resolve => {
+        resolveCreate = resolve;
+      })
+    );
+
+    const wrapper = mountAssignments();
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const table = wrapper.findComponent({ name: "ComponentTable" });
+    const row = table.props("rows").find(item => item.type === "assignment");
+
+    table.vm.$emit("add-treatment", { row, condition: { conditionId: 2 } });
+    table.vm.$emit("add-treatment", { row, condition: { conditionId: 2 } });
+    await wrapper.vm.$nextTick();
+
+    expect(treatmentService.create).toHaveBeenCalledTimes(1);
+    expect(table.props("addingTreatmentKeys")).toEqual([`${row.assignmentId}:2`]);
+
+    resolveCreate({ status: 500 });
+
+    await vi.waitFor(() => {
+      expect(table.props("addingTreatmentKeys")).toEqual([]);
+    });
+    expect(treatmentService.create).toHaveBeenCalledTimes(1);
+  });
+
   it("shows an error alert and does not navigate when creating the treatment fails", async () => {
     treatmentService.create.mockResolvedValue({ status: 500 });
 

@@ -62,6 +62,7 @@ import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -205,11 +206,27 @@ public class QuestionSubmissionServiceImpl implements QuestionSubmissionService 
     }
 
     @Override
-    @Transactional
+    // READ_COMMITTED: after waiting on the submission lock below, the second of two overlapping requests
+    // must see what the first committed. Under REPEATABLE READ its reads would still come from the
+    // snapshot taken at its first read, before the wait
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     // this method isn't technically fully transactional. The dto is validated beforehand.
-    public List<QuestionSubmissionDto> postQuestionSubmissions(List<QuestionSubmissionDto> questionSubmissionDtoList, long assessmentId, long submissionId, boolean student) throws DataServiceException {
+    public List<QuestionSubmissionDto> postQuestionSubmissions(List<QuestionSubmissionDto> questionSubmissionDtoList, long assessmentId, long submissionId, boolean student) throws DataServiceException, DuplicateQuestionException {
         List<QuestionSubmissionDto> returnedDtoList = new ArrayList<>();
         log.debug("Creating {} question submissions for submission ID: [{}]", questionSubmissionDtoList.size(), submissionId);
+
+        // a student saving the same attempt from two tabs at once: both passed the duplicate check in
+        // validateDtoPost before either saved. The second now waits here for the first to commit, and
+        // the check runs again
+        submissionRepository.lockBySubmissionId(submissionId);
+
+        for (QuestionSubmissionDto questionSubmissionDto : questionSubmissionDtoList) {
+            Question question = questionRepository.findByUuid(questionSubmissionDto.getQuestionId());
+
+            if (question != null && questionSubmissionRepository.existsBySubmission_Assessment_AssessmentIdAndSubmission_SubmissionIdAndQuestion_QuestionId(assessmentId, submissionId, question.getQuestionId())) {
+                throw new DuplicateQuestionException("Error 123: A question submission with question id " + questionSubmissionDto.getQuestionId() + " already exists in assessment with id " + assessmentId);
+            }
+        }
 
         try {
             UUID submissionUuid = submissionRepository.findUuidBySubmissionId(submissionId).orElse(null);
@@ -607,6 +624,9 @@ public class QuestionSubmissionServiceImpl implements QuestionSubmissionService 
         throw new AssignmentAttemptException(TextConstants.MAX_SUBMISSION_ATTEMPTS_REACHED);
     }
 
+    // in a transaction of its own: it calls postQuestionSubmissions from inside this class, which
+    // doesn't go through the proxy, so that method's transaction and submission lock need this one
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<QuestionSubmissionDto> handleFileQuestionSubmission(MultipartFile file, String questionSubmissionDtoStr, long experimentId, long assessmentId, long submissionId, boolean student, SecuredInfo securedInfo)
             throws IOException, ApiException, AssignmentAttemptException, IdInPostException, DataServiceException, DuplicateQuestionException, InvalidUserException, IdMissingException,
                 AnswerSubmissionNotMatchingException, AnswerNotMatchingException, ExceedingLimitException, TypeNotSupportedException, TerracottaConnectorException, AssignmentLockedException {

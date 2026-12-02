@@ -3,12 +3,14 @@ package edu.iu.terracotta.dao.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import edu.iu.terracotta.dao.entity.Submission;
+import jakarta.persistence.LockModeType;
 
 import java.util.UUID;
 import java.util.Collection;
@@ -55,5 +57,13 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     @Transactional
     @Query("delete from Submission s where s.submissionId = ?1")
     void deleteBySubmissionId(long submissionId);
+
+    // holds the submission's row until the transaction ends, without reloading it or checking its
+    // version, so a student's overlapping saves of the same attempt take turns (see
+    // QuestionSubmissionServiceImpl.postQuestionSubmissions)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Transactional
+    @Query("SELECT s.submissionId FROM Submission s WHERE s.submissionId = ?1")
+    Optional<Long> lockBySubmissionId(long submissionId);
 
 }
