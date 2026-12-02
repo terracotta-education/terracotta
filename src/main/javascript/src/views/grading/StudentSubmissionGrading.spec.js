@@ -277,6 +277,76 @@ describe("StudentSubmissionGrading", () => {
     );
   });
 
+  it("leaves an attempt unloaded when its response fetch fails, and fetches it again when it's reselected", async () => {
+    submissionService.studentResponse.mockRejectedValue(new Error("network down"));
+
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    expect(submissionService.studentResponse).toHaveBeenCalledWith(
+      1, "10", "100", "500", 900
+    );
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    expect(wrapper.vm.currentAttempt.loaded).toBe(false);
+    expect(wrapper.vm.currentAttempt.studentResponse).toEqual([]);
+    expect(wrapper.vm.currentAttempt.questionScoreMap).toEqual([]);
+
+    submissionService.studentResponse.mockResolvedValue({
+      data: studentResponseFixture
+    });
+
+    const selector = wrapper.findComponent({ name: "SubmissionSelector" });
+
+    selector.vm.$emit("select", 901);
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    submissionService.studentResponse.mockClear();
+
+    selector.vm.$emit("select", 900);
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    expect(submissionService.studentResponse).toHaveBeenCalledTimes(1);
+    expect(submissionService.studentResponse).toHaveBeenCalledWith(
+      1, "10", "100", "500", 900
+    );
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    expect(wrapper.vm.currentAttempt.loaded).toBe(true);
+    expect(wrapper.vm.currentAttempt.studentResponse).toEqual(studentResponseFixture);
+  });
+
+  it("computes a calculated grade of 0 for an attempt with no question scores", async () => {
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    const attempt = { calculatedGrade: { grade: 7, touched: false } };
+
+    wrapper.vm.updateCalculatedGrade(attempt);
+
+    expect(attempt.calculatedGrade.grade).toBe(0);
+  });
+
+  it("computes the calculated grade from only the numeric question scores", async () => {
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    const attempt = {
+      calculatedGrade: { grade: 0, touched: false },
+      questionScoreMap: { 1: "3", 2: null, 3: "not a number", 4: 1.5 }
+    };
+
+    wrapper.vm.updateCalculatedGrade(attempt);
+
+    expect(attempt.calculatedGrade.grade).toBe(4.5);
+  });
+
   it("marks the correct answer and the (incorrect) student response for an MC question", async () => {
     const wrapper = mount();
     await flushPromises();
