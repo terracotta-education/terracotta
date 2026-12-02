@@ -569,4 +569,100 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
         verify(messageContainerRepository, times(1)).save(container);
     }
 
+    @Test
+    public void testSendKeepsGoingWhenMarkingAnUncommittedMessageErrorAlsoFails() throws Exception {
+        MessageContainer failedContainer = buildContainer(MessageStatus.PUBLISHED);
+        MessageContainer sentContainer = buildContainer(MessageStatus.PUBLISHED);
+        Message failedMessage = buildMessage(failedContainer, MessageStatus.READY, MessageType.EMAIL, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        Message sentMessage = buildMessage(sentContainer, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        List<TransactionStatus> failedTransaction = new ArrayList<>();
+
+        when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
+            .thenReturn(List.of(failedMessage, sentMessage));
+        when(featureService.isFeatureEnabled(FeatureType.MESSAGING, KEY_ID)).thenReturn(true);
+        // the email send leaves its transaction rollback-only, so its commit fails
+        doAnswer(invocation -> {
+            failedTransaction.add(transactions.get(transactions.size() - 1));
+            throw new MessageSendEmailException("email boom", null);
+        }).when(messageEmailService).send(failedMessage);
+        doAnswer(invocation -> {
+            if (failedTransaction.contains(invocation.getArgument(0))) {
+                failedMessage.getConfiguration().setStatus(MessageStatus.PROCESSING);
+                throw new UnexpectedRollbackException("Transaction silently rolled back because it has been marked as rollback-only");
+            }
+
+            return null;
+        }).when(transactionManager).commit(any());
+        // the ERROR outcome written inside the failed send's transaction is undone by its rollback,
+        // and the follow-up write marking it ERROR in a new transaction fails too (e.g. the database
+        // is unreachable)
+        long failedMessageId = failedMessage.getId();
+        doAnswer(invocation -> {
+            if (!failedTransaction.isEmpty() && transactions.get(transactions.size() - 1) != failedTransaction.get(0)) {
+                throw new IllegalStateException("database down");
+            }
+
+            failedMessage.getConfiguration().setStatus(MessageStatus.ERROR);
+
+            return 1;
+        }).when(messageConfigurationRepository).updateStatus(failedMessageId, MessageStatus.ERROR);
+
+        Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
+
+        assertTrue(result.isPresent());
+        assertEquals(2, result.get().getProcessed().size());
+        // the failed message is still reported, with the commit failure as its error
+        assertEquals(failedMessage.getId(), result.get().getProcessed().get(0).getMessageId());
+        assertEquals(List.of("email boom", "Transaction silently rolled back because it has been marked as rollback-only"), result.get().getProcessed().get(0).getErrors());
+        assertTrue(result.get().getProcessed().get(0).getFinishedAt() != null);
+        // once in the failed send's transaction, once more in its own
+        verify(messageConfigurationRepository, times(2)).updateStatus(failedMessageId, MessageStatus.ERROR);
+        // neither write stuck, so it is left PROCESSING (never back to READY to be sent again)
+        assertEquals(MessageStatus.PROCESSING, failedMessage.getConfiguration().getStatus());
+        // the claim, the failed send, the ERROR update, the other send, and two containers; the ERROR
+        // update's transaction is rolled back and its failure doesn't escape the job
+        assertEquals(6, transactions.size());
+        verify(transactionManager).rollback(transactions.get(2));
+        verify(transactionManager, never()).commit(transactions.get(2));
+        // the message after it is still sent, and its container still updated
+        assertEquals(sentMessage.getId(), result.get().getProcessed().get(1).getMessageId());
+        verify(messageConversationService).send(sentMessage);
+        assertEquals(MessageStatus.SENT, sentMessage.getConfiguration().getStatus());
+        assertEquals(MessageStatus.SENT, sentContainer.getConfiguration().getStatus());
+        verify(messageContainerRepository).save(sentContainer);
+        // a container with a message still PROCESSING is neither SENT nor ERROR
+        assertEquals(MessageStatus.PUBLISHED, failedContainer.getConfiguration().getStatus());
+        verify(messageContainerRepository, never()).save(failedContainer);
+    }
+
+    @Test
+    public void testSendKeepsUpdatingContainersWhenOneContainerUpdateFails() throws Exception {
+        MessageContainer failingContainer = buildContainer(MessageStatus.PUBLISHED);
+        MessageContainer otherContainer = buildContainer(MessageStatus.PUBLISHED);
+        Message message1 = buildMessage(failingContainer, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        Message message2 = buildMessage(otherContainer, MessageStatus.READY, MessageType.EMAIL, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+
+        when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
+            .thenReturn(List.of(message1, message2));
+        when(featureService.isFeatureEnabled(FeatureType.MESSAGING, KEY_ID)).thenReturn(true);
+        doThrow(new IllegalStateException("container save boom")).when(messageContainerRepository).save(failingContainer);
+
+        Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
+
+        assertTrue(result.isPresent());
+        assertEquals(2, result.get().getProcessed().size());
+        assertTrue(result.get().getProcessed().stream().allMatch(processed -> processed.getErrors() == null || processed.getErrors().isEmpty()));
+        assertEquals(MessageStatus.SENT, message1.getConfiguration().getStatus());
+        assertEquals(MessageStatus.SENT, message2.getConfiguration().getStatus());
+        // the claim, two messages, and two containers; the failing container's transaction is rolled back
+        assertEquals(5, transactions.size());
+        verify(messageContainerRepository).save(failingContainer);
+        verify(transactionManager).rollback(transactions.get(3));
+        verify(transactionManager, never()).commit(transactions.get(3));
+        // the next container is still updated and committed
+        verify(messageContainerRepository).save(otherContainer);
+        assertEquals(MessageStatus.SENT, otherContainer.getConfiguration().getStatus());
+        verify(transactionManager).commit(transactions.get(4));
+    }
+
 }

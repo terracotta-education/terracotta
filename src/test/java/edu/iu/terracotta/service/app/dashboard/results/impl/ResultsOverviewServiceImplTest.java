@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,9 +31,17 @@ import org.mockito.MockitoAnnotations;
 import edu.iu.terracotta.base.BaseTest;
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.dao.entity.Assessment;
+import edu.iu.terracotta.dao.entity.Assignment;
+import edu.iu.terracotta.dao.entity.Condition;
 import edu.iu.terracotta.dao.entity.Experiment;
+import edu.iu.terracotta.dao.entity.ExposureGroupCondition;
+import edu.iu.terracotta.dao.entity.Group;
 import edu.iu.terracotta.dao.entity.Participant;
+import edu.iu.terracotta.dao.entity.Submission;
+import edu.iu.terracotta.dao.entity.Treatment;
 import edu.iu.terracotta.dao.model.dto.dashboard.results.overview.ResultsOverviewDto;
+import edu.iu.terracotta.dao.model.dto.dashboard.results.overview.condition.OverviewCondition;
+import edu.iu.terracotta.dao.model.dto.dashboard.results.overview.condition.OverviewConditionSingle;
 import edu.iu.terracotta.dao.model.enums.ExposureTypes;
 
 public class ResultsOverviewServiceImplTest extends BaseTest {
@@ -531,6 +540,173 @@ public class ResultsOverviewServiceImplTest extends BaseTest {
         assertEquals(1, other.getParticipants().getAssignmentCount());
         assertEquals(3, other.getParticipants().getClassEnrollment());
         assertEquals(3, other.getParticipants().getCount());
+    }
+
+    private Condition condition1;
+    private Condition condition2;
+
+    /**
+     * A two-condition experiment:
+     * - assignment 10 has a treatment for each condition (multi-condition)
+     * - assignment 20 has a treatment for condition 1 only (single-condition)
+     * - group 1 gets condition 1, group 2 gets condition 2
+     * - participants 1 and 2 are in group 1; participants 3 and 4 are in group 2; all consented
+     * - submissions: participants 1 and 2 on assignment 10 (condition 1), participant 3 on
+     *   assignment 10 (condition 2), participant 1 on assignment 20
+     */
+    private void setupTwoConditionExperiment(boolean testStudents) {
+        condition1 = mockCondition(1L, "Condition 1");
+        condition2 = mockCondition(2L, "Condition 2");
+        Assignment multiConditionAssignment = mockAssignment(10L);
+        Assignment singleConditionAssignment = mockAssignment(20L);
+        Treatment treatment1 = mockTreatment(101L, multiConditionAssignment, condition1);
+        Treatment treatment2 = mockTreatment(102L, multiConditionAssignment, condition2);
+        Treatment treatment3 = mockTreatment(103L, singleConditionAssignment, condition1);
+        Assessment assessment1 = mockAssessment(1001L, treatment1);
+        Assessment assessment2 = mockAssessment(1002L, treatment2);
+        Assessment assessment3 = mockAssessment(1003L, treatment3);
+        Group group1 = mockGroup(1L);
+        Group group2 = mockGroup(2L);
+        Participant participant1 = mockParticipant(1L, group1, testStudents);
+        Participant participant2 = mockParticipant(2L, group1, testStudents);
+        Participant participant3 = mockParticipant(3L, group2, testStudents);
+        Participant participant4 = mockParticipant(4L, group2, testStudents);
+
+        when(experiment.getConditions()).thenReturn(Arrays.asList(condition1, condition2));
+        when(assignmentRepository.findByExposure_Experiment_ExperimentId(anyLong())).thenReturn(Arrays.asList(multiConditionAssignment, singleConditionAssignment));
+        when(treatmentRepository.findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(anyLong())).thenReturn(Arrays.asList(treatment1, treatment3, treatment2));
+        when(treatmentRepository.findByAssignment_AssignmentIdInOrderByCondition_ConditionIdAsc(any())).thenReturn(Arrays.asList(treatment1, treatment3, treatment2));
+        when(assessmentRepository.findByTreatment_Assignment_AssignmentIdIn(any())).thenReturn(Arrays.asList(assessment1, assessment2, assessment3));
+        ExposureGroupCondition exposureGroupCondition1 = mockExposureGroupCondition(condition1, group1);
+        ExposureGroupCondition exposureGroupCondition2 = mockExposureGroupCondition(condition2, group2);
+        List<Submission> submissions = Arrays.asList(
+            mockSubmission(participant1, assessment1),
+            mockSubmission(participant2, assessment1),
+            mockSubmission(participant3, assessment2),
+            mockSubmission(participant1, assessment3)
+        );
+        when(exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(anyLong())).thenReturn(Arrays.asList(exposureGroupCondition1, exposureGroupCondition2));
+        when(participantRepository.findByExperiment_ExperimentId(anyLong())).thenReturn(Arrays.asList(participant1, participant2, participant3, participant4));
+        when(submissionRepository.findByParticipant_Experiment_ExperimentId(anyLong())).thenReturn(submissions);
+    }
+
+    private Condition mockCondition(long conditionId, String name) {
+        Condition mockCondition = mock(Condition.class);
+        when(mockCondition.getConditionId()).thenReturn(conditionId);
+        when(mockCondition.getName()).thenReturn(name);
+        when(mockCondition.getUuid()).thenReturn(UUID.randomUUID());
+
+        return mockCondition;
+    }
+
+    private Assignment mockAssignment(long assignmentId) {
+        Assignment mockAssignment = mock(Assignment.class);
+        when(mockAssignment.getAssignmentId()).thenReturn(assignmentId);
+        when(mockAssignment.getTitle()).thenReturn("Assignment " + assignmentId);
+        when(mockAssignment.getUuid()).thenReturn(UUID.randomUUID());
+
+        return mockAssignment;
+    }
+
+    private Treatment mockTreatment(long treatmentId, Assignment treatmentAssignment, Condition treatmentCondition) {
+        Treatment mockTreatment = mock(Treatment.class);
+        when(mockTreatment.getTreatmentId()).thenReturn(treatmentId);
+        when(mockTreatment.getAssignment()).thenReturn(treatmentAssignment);
+        when(mockTreatment.getCondition()).thenReturn(treatmentCondition);
+
+        return mockTreatment;
+    }
+
+    private Assessment mockAssessment(long assessmentId, Treatment assessmentTreatment) {
+        Assessment mockAssessment = mock(Assessment.class);
+        when(mockAssessment.getAssessmentId()).thenReturn(assessmentId);
+        when(mockAssessment.getTreatment()).thenReturn(assessmentTreatment);
+        when(mockAssessment.getQuestions()).thenReturn(Collections.emptyList());
+        when(assessmentTreatment.getAssessment()).thenReturn(mockAssessment);
+
+        return mockAssessment;
+    }
+
+    private Group mockGroup(long groupId) {
+        Group mockGroup = mock(Group.class);
+        when(mockGroup.getGroupId()).thenReturn(groupId);
+
+        return mockGroup;
+    }
+
+    private Participant mockParticipant(long participantId, Group participantGroup, boolean testStudent) {
+        Participant mockParticipant = mock(Participant.class);
+        when(mockParticipant.getParticipantId()).thenReturn(participantId);
+        when(mockParticipant.getGroup()).thenReturn(participantGroup);
+        when(mockParticipant.getConsent()).thenReturn(true);
+        when(mockParticipant.isTestStudent()).thenReturn(testStudent);
+
+        return mockParticipant;
+    }
+
+    private ExposureGroupCondition mockExposureGroupCondition(Condition egcCondition, Group egcGroup) {
+        ExposureGroupCondition mockExposureGroupCondition = mock(ExposureGroupCondition.class);
+        when(mockExposureGroupCondition.getCondition()).thenReturn(egcCondition);
+        when(mockExposureGroupCondition.getGroup()).thenReturn(egcGroup);
+
+        return mockExposureGroupCondition;
+    }
+
+    private Submission mockSubmission(Participant submissionParticipant, Assessment submissionAssessment) {
+        Submission mockSubmission = mock(Submission.class);
+        when(mockSubmission.getParticipant()).thenReturn(submissionParticipant);
+        when(mockSubmission.getAssessment()).thenReturn(submissionAssessment);
+        when(mockSubmission.getDateSubmitted()).thenReturn(new java.sql.Timestamp(System.currentTimeMillis()));
+
+        return mockSubmission;
+    }
+
+    // each condition's row counts only its multi-condition assignment's submissions, rated over the
+    // participants in that condition's groups; the single-condition assignment gets its own row,
+    // rated over every consented participant
+    @Test
+    void testOverviewMultiConditionCountsEachConditionsOwnParticipants() {
+        setupTwoConditionExperiment(false);
+
+        ResultsOverviewDto ret = resultsOverviewService.overview(experiment, securedInfo);
+
+        List<OverviewCondition> rows = ret.getConditions().getRows();
+        assertEquals(3, rows.size());
+
+        // condition 1: assignment 10's two submissions (assignment 20's is left out), over group 1's 2 participants
+        assertEquals("Condition 1", rows.get(0).getTitle());
+        assertEquals(2, rows.get(0).getSubmissionCount());
+        assertEquals(1.0, rows.get(0).getSubmissionRate());
+
+        // condition 2: one submission over group 2's 2 participants
+        assertEquals("Condition 2", rows.get(1).getTitle());
+        assertEquals(1, rows.get(1).getSubmissionCount());
+        assertEquals(0.5, rows.get(1).getSubmissionRate());
+
+        // single-condition row: assignment 20's one submission over all 4 consented participants
+        assertEquals(OverviewConditionSingle.CONDITION_SINGLE_TITLE, rows.get(2).getTitle());
+        assertEquals(1, rows.get(2).getSubmissionCount());
+        assertEquals(0.25, rows.get(2).getSubmissionRate());
+    }
+
+    // test students are left out of the participants, but their submissions are filtered only on
+    // consent and so still count; with no consented participants to rate them over, every rate
+    // stays 0 rather than dividing by zero
+    @Test
+    void testOverviewMultiConditionSubmissionsWithNoConsentedParticipants() {
+        setupTwoConditionExperiment(true);
+
+        ResultsOverviewDto ret = resultsOverviewService.overview(experiment, securedInfo);
+
+        List<OverviewCondition> rows = ret.getConditions().getRows();
+        assertEquals(3, rows.size());
+        assertEquals(2, rows.get(0).getSubmissionCount());
+        assertEquals(0.0, rows.get(0).getSubmissionRate());
+        assertEquals(1, rows.get(1).getSubmissionCount());
+        assertEquals(0.0, rows.get(1).getSubmissionRate());
+        assertEquals(OverviewConditionSingle.CONDITION_SINGLE_TITLE, rows.get(2).getTitle());
+        assertEquals(1, rows.get(2).getSubmissionCount());
+        assertEquals(0.0, rows.get(2).getSubmissionRate());
     }
 
 }
