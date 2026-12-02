@@ -52,24 +52,33 @@ public class LmsReauthorizationNotificationServiceImpl implements LmsReauthoriza
             return;
         }
 
+        Long userId = instructor.getUserId();
         Instant now = clock.instant();
-        Instant previous = lastSentByUserId.get(instructor.getUserId());
+        Instant previous = lastSentByUserId.get(userId);
 
         if (previous != null && previous.plus(QUIET_PERIOD).isAfter(now)) {
             return;
         }
 
-        String lms = lmsName(instructor);
-        boolean sent = notificationEmailSender.sendHtml(
-            instructor,
-            String.format(SUBJECT, lms),
-            String.format(BODY, NotificationEmailSender.greetingName(instructor), lms, HtmlUtils.htmlEscape(failedWork), lms, NotificationEmailSender.supportLinkHtml()),
-            "LMS reauthorization"
-        );
-
-        if (sent) {
-            lastSentByUserId.put(instructor.getUserId(), now);
+        // claimed before sending, so two failures at once send one email; given back if it fails
+        if (previous == null ? lastSentByUserId.putIfAbsent(userId, now) != null : !lastSentByUserId.replace(userId, previous, now)) {
+            return;
         }
+
+        // built here, in the caller's thread, then sent in the background: whoever hit the expired
+        // token (often a student starting an assignment) doesn't wait on SES
+        String lms = lmsName(instructor);
+        notificationEmailSender.sendHtmlLater(
+                instructor,
+                String.format(SUBJECT, lms),
+                String.format(BODY, NotificationEmailSender.greetingName(instructor), lms, HtmlUtils.htmlEscape(failedWork), lms, NotificationEmailSender.supportLinkHtml()),
+                "LMS reauthorization"
+            )
+            .thenAccept(sent -> {
+                if (!Boolean.TRUE.equals(sent)) {
+                    lastSentByUserId.remove(userId, now);
+                }
+            });
     }
 
     private String lmsName(LtiUserEntity instructor) {

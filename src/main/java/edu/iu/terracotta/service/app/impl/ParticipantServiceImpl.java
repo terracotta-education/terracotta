@@ -81,6 +81,7 @@ import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -904,8 +905,15 @@ public class ParticipantServiceImpl implements ParticipantService {
             throw new ExperimentNotMatchingException(String.format("No experiment with ID: '%s' found.", experimentId));
         }
 
+        // one statement, like a launch's start (see AssignmentServiceImpl.launchAssignment): when a
+        // class consents as the experiment opens, saving the loaded experiment failed the version
+        // check for every student but the first, and their consent with it
         if (!participant.isTestStudent() && !experiment.isStarted()) {
-            experiment.setStarted(Timestamp.valueOf(LocalDateTime.now()));
+            experimentRepository.markStarted(experimentId, Timestamp.valueOf(LocalDateTime.now(ZoneOffset.UTC)));
+
+            if (entityManager.contains(experiment)) {
+                entityManager.refresh(experiment);
+            }
         }
 
         return changedParticipants.get(0);

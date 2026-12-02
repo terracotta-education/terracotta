@@ -33,6 +33,8 @@
                       variant="outlined"
                       icon="mdi-pencil"
                       :aria-label="`Edit ${condition.name} version`"
+                      :loading="isCreating(condition.conditionId)"
+                      :disabled="isCreating(condition.conditionId)"
                       @click="goToBuilder(condition.conditionId)"
                     />
                   </template>
@@ -41,6 +43,8 @@
                     <v-btn
                       color="primary"
                       variant="outlined"
+                      :loading="isCreating(condition.conditionId)"
+                      :disabled="isCreating(condition.conditionId)"
                       @click="goToBuilder(condition.conditionId)"
                     >
                       Create
@@ -153,7 +157,27 @@ const handleCreateAssessment = async (
   }
 };
 
+// condition ids with a treatment create in flight, so a double click doesn't
+// send a second create for the same condition
+const creatingConditionIds = ref([]);
+
+const isCreating = conditionId => creatingConditionIds.value.includes(conditionId);
+
 const goToBuilder = async conditionId => {
+  if (isCreating(conditionId)) {
+    return false;
+  }
+
+  creatingConditionIds.value = [...creatingConditionIds.value, conditionId];
+
+  try {
+    return await createAndOpenBuilder(conditionId);
+  } finally {
+    creatingConditionIds.value = creatingConditionIds.value.filter(id => id !== conditionId);
+  }
+};
+
+const createAndOpenBuilder = async conditionId => {
   const treatment =
     await handleCreateTreatment(conditionId);
 

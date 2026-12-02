@@ -1,5 +1,6 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.doThrow;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -40,10 +42,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import edu.iu.terracotta.connectors.generic.dao.model.lti.ags.LineItem;
 import edu.iu.terracotta.base.BaseTest;
-import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
 import edu.iu.terracotta.connectors.generic.dao.model.lms.LmsSubmission;
-import edu.iu.terracotta.connectors.generic.dao.model.lti.enums.LtiAgsScope;
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.connectors.generic.exceptions.ConnectionException;
 import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorException;
@@ -113,6 +114,7 @@ public class SubmissionServiceImplTest extends BaseTest {
             submissionCommentService,
             assessmentSubmissionService,
             advantageAgsService,
+            lmsGradeSyncAsyncService,
             caliperService,
             apiJwtService,
             integrationTokenService,
@@ -496,15 +498,15 @@ public class SubmissionServiceImplTest extends BaseTest {
         submissionService.updateSubmissions(map, false);
 
         verify(submissionRepository).save(submission);
-        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+        // sent in the background once the transaction commits, not as part of the request
+        verify(lmsGradeSyncAsyncService).sendLater(submission, false);
+        verify(advantageAgsService, never()).postScore(any(), any(), any(), any(), any());
     }
 
     @Test
-    public void testUpdateSubmissionsThrowsWhenLineItemNotFound() {
+    public void testSendGradeThrowsWhenLineItemNotFound() {
         // no assignment.getResourceLinkId() stub, so it won't match the default lineItem's resourceLinkId
-        Map<Submission, SubmissionDto> map = Map.of(submission, submissionDto);
-
-        DataServiceException ex = assertThrows(DataServiceException.class, () -> submissionService.updateSubmissions(map, false));
+        DataServiceException ex = assertThrows(DataServiceException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
         assertTrue(ex.getMessage().contains("Error 136"));
     }
 
@@ -619,7 +621,17 @@ public class SubmissionServiceImplTest extends BaseTest {
 
         verify(submissionRepository).saveAndFlush(submission);
         verify(caliperService).sendAssignmentSubmitted(submission, securedInfo);
-        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+        verify(lmsGradeSyncAsyncService).sendLater(submission, false);
+        verify(advantageAgsService, never()).postScore(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testFinalizeAndGradeDoesntSendAGradeItRejected() {
+        when(securedInfo.getLockAt()).thenReturn(new Timestamp(0L));
+
+        assertThrows(AssignmentDatesException.class, () -> submissionService.finalizeAndGrade(1L, securedInfo, false));
+
+        verifyNoInteractions(lmsGradeSyncAsyncService);
     }
 
     @Test
@@ -816,17 +828,66 @@ public class SubmissionServiceImplTest extends BaseTest {
         verify(apiClient, times(2)).listSubmissions(eq(ltiUserEntity), anyString(), eq("course1"));
     }
 
-    // sendSubmissionGradesToLmsWithLti (multi-submission overload, verifies token caching)
-
     @Test
-    public void testSendSubmissionGradesToLmsWithLtiCachesTokensPerPlatformDeployment() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+    public void testSendGradeLooksUpAndSavesTheLineItem() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
         when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
 
-        submissionService.sendSubmissionGradesToLmsWithLti(List.of(submission, submission), false);
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
 
-        verify(advantageAgsService, times(1)).getToken(eq(LtiAgsScope.SCORES), any(PlatformDeployment.class));
-        verify(advantageAgsService, times(1)).getToken(eq(LtiAgsScope.RESULTS), any(PlatformDeployment.class));
-        verify(advantageAgsService, times(2)).postScore(any(), any(), any(), eq("1"), any());
+        verify(advantageAgsService).getLineItems(any(), any());
+        verify(assignmentRepository).saveLmsLineItem(assignment.getAssignmentId(), "1", RESOURCE_LINK_ID);
+        // a versioned save of the whole assignment fails when grades for it are sent at once
+        verify(assignmentRepository, never()).save(assignment);
+        verify(assignment, never()).setLmsLineItemId(any());
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    @Test
+    public void testSendGradeLooksAgainWhenTheAssignmentWasRepointed() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        when(assignment.getLmsLineItemId()).thenReturn("https://canvas.example.com/api/lti/courses/1/line_items/7");
+        when(assignment.getLmsLineItemResourceLinkId()).thenReturn("an-older-resource-link");
+
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
+
+        verify(advantageAgsService).getLineItems(any(), any());
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    @Test
+    public void testSendGradeSkipsLineItemsWithoutAResourceLink() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        // a gradebook column added by hand in the LMS
+        LineItem manualColumn = new LineItem();
+        manualColumn.setId("2");
+        when(lineItems.getLineItemList()).thenReturn(List.of(manualColumn, lineItem));
+
+        submissionService.sendSubmissionGradeToLmsWithLti(submission, false);
+
+        verify(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    @Test
+    public void testSendGradeForgetsTheSavedLineItemWhenPostingFails() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        when(assignment.getLmsLineItemId()).thenReturn("https://canvas.example.com/api/lti/courses/1/line_items/7");
+        when(assignment.getLmsLineItemResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        doThrow(new ConnectionException("Can't post scores")).when(advantageAgsService).postScore(any(), any(), any(), any(), any());
+
+        assertThrows(ConnectionException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
+
+        verify(assignmentRepository).forgetLmsLineItem(assignment.getAssignmentId(), "https://canvas.example.com/api/lti/courses/1/line_items/7");
+        verify(assignmentRepository, never()).save(assignment);
+    }
+
+    @Test
+    public void testSendGradeWithNothingSavedLeavesTheAssignmentAloneWhenPostingFails() throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+        when(assignment.getResourceLinkId()).thenReturn(RESOURCE_LINK_ID);
+        doThrow(new ConnectionException("Can't post scores")).when(advantageAgsService).postScore(any(), any(), any(), any(), any());
+
+        assertThrows(ConnectionException.class, () -> submissionService.sendSubmissionGradeToLmsWithLti(submission, false));
+
+        verify(assignmentRepository, never()).forgetLmsLineItem(anyLong(), any());
     }
 
     // createNewSubmission: createIntegrationLaunchUrl swallows NoSubmissionsException

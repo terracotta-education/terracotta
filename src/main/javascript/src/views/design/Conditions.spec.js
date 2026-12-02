@@ -33,7 +33,12 @@ vi.mock("@/services", () => ({
 }));
 
 import Swal from "sweetalert2";
-import { conditionService, experimentService } from "@/services";
+import {
+  conditionService,
+  experimentService,
+  exposuresService,
+  groupsService
+} from "@/services";
 import { experiment as experimentModule } from "@/store/experiment.module";
 import { navigation as navigationModule } from "@/store/navigation.module";
 import { mountComponent } from "@/test-utils/mount";
@@ -191,6 +196,76 @@ describe("DesignConditions", () => {
       expect.objectContaining({ exposureType: "BETWEEN", distributionType: "EVEN" })
     );
     expect(pushMock).toHaveBeenCalledWith({ name: "ExperimentDesignSummary" });
+  });
+
+  it("runs the single-condition setup once when Next is submitted twice, disabling Next meanwhile", async () => {
+    experimentStore.setExperiment({
+      experimentId: 1,
+      exposureType: "NOSET",
+      distributionType: "NOSET",
+      conditions: [
+        { experimentId: 1, conditionId: 1, name: "Only condition", defaultCondition: false }
+      ]
+    });
+
+    let resolveUpdateAll;
+    conditionService.updateAll.mockReturnValue(
+      new Promise(resolve => {
+        resolveUpdateAll = resolve;
+      })
+    );
+    experimentService.update.mockResolvedValue({ status: 200 });
+
+    const wrapper = mount();
+    await wrapper.vm.$nextTick();
+
+    wrapper.find("form").trigger("submit");
+    wrapper.find("form").trigger("submit");
+    await wrapper.vm.$nextTick();
+
+    const nextButton = wrapper
+      .findAllComponents({ name: "VBtn" })
+      .find(btn => btn.text().includes("Next"));
+
+    expect(conditionService.updateAll).toHaveBeenCalledTimes(1);
+    expect(nextButton.props("loading")).toBe(true);
+    expect(nextButton.props("disabled")).toBe(true);
+
+    resolveUpdateAll({ status: 200 });
+    await flushPromises();
+
+    expect(conditionService.updateAll).toHaveBeenCalledTimes(1);
+    expect(exposuresService.createExposures).toHaveBeenCalledTimes(1);
+    expect(groupsService.createAndAssignGroups).toHaveBeenCalledTimes(1);
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(nextButton.props("loading")).toBe(false);
+  });
+
+  it("creates one condition when 'Add another condition' is double clicked", async () => {
+    let resolveCreate;
+    conditionService.create.mockReturnValue(
+      new Promise(resolve => {
+        resolveCreate = resolve;
+      })
+    );
+
+    const wrapper = mount();
+
+    const addButton = wrapper.findComponent(".add_condition");
+    addButton.trigger("click");
+    addButton.trigger("click");
+    await wrapper.vm.$nextTick();
+
+    expect(conditionService.create).toHaveBeenCalledTimes(1);
+    expect(addButton.props("disabled")).toBe(true);
+
+    resolveCreate({ experimentId: 1, conditionId: 3, name: "" });
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+
+    expect(conditionService.create).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAllComponents({ name: "VTextField" })).toHaveLength(3);
+    expect(addButton.props("disabled")).toBe(false);
   });
 
   it("deletes a non-default condition after confirming", async () => {

@@ -209,6 +209,144 @@ describe("StudentSubmissionGrading", () => {
     expect(wrapper.text()).toContain("Correct Response");
   });
 
+  // switching to attempt B, then back to the already-loaded attempt A before B's
+  // response arrives used to write B's answers and scores onto A
+  it("keeps each attempt's own response when the instructor switches attempts mid-load", async () => {
+    const attemptBResponse = [
+      { ...studentResponseFixture[0], alteredGrade: 4, calculatedPoints: 4 },
+      studentResponseFixture[1]
+    ];
+
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    expect(wrapper.vm.currentAttempt.loaded).toBe(true);
+
+    let resolveB;
+    submissionService.studentResponse.mockReturnValueOnce(
+      new Promise(resolve => {
+        resolveB = resolve;
+      })
+    );
+
+    const selector = wrapper.findComponent({ name: "SubmissionSelector" });
+
+    selector.vm.$emit("select", 901);
+    await wrapper.vm.$nextTick();
+
+    expect(submissionService.studentResponse).toHaveBeenLastCalledWith(
+      1, "10", "100", "500", 901
+    );
+
+    selector.vm.$emit("select", 900);
+    await wrapper.vm.$nextTick();
+
+    resolveB({ data: attemptBResponse });
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    expect(wrapper.vm.currentAttempt.studentResponse).toEqual(studentResponseFixture);
+    expect(wrapper.vm.currentAttempt.calculatedGrade.grade).toBe(0);
+
+    const callsBeforeReselect = submissionService.studentResponse.mock.calls.length;
+
+    selector.vm.$emit("select", 901);
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    // B was filled while A was showing, so reselecting it doesn't refetch
+    expect(submissionService.studentResponse).toHaveBeenCalledTimes(callsBeforeReselect);
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(901);
+    expect(wrapper.vm.currentAttempt.loaded).toBe(true);
+    expect(wrapper.vm.currentAttempt.studentResponse).toEqual(attemptBResponse);
+    expect(wrapper.vm.currentAttempt.calculatedGrade.grade).toBe(4);
+
+    await wrapper.vm.saveExit();
+    await flushPromises();
+
+    expect(submissionService.updateSubmissions).toHaveBeenCalledWith(
+      1, 10, 100, 500,
+      expect.arrayContaining([
+        expect.objectContaining({ submissionId: 900, alteredCalculatedGrade: 0 }),
+        expect.objectContaining({ submissionId: 901, alteredCalculatedGrade: 4 })
+      ])
+    );
+  });
+
+  it("leaves an attempt unloaded when its response fetch fails, and fetches it again when it's reselected", async () => {
+    submissionService.studentResponse.mockRejectedValue(new Error("network down"));
+
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    expect(submissionService.studentResponse).toHaveBeenCalledWith(
+      1, "10", "100", "500", 900
+    );
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    expect(wrapper.vm.currentAttempt.loaded).toBe(false);
+    expect(wrapper.vm.currentAttempt.studentResponse).toEqual([]);
+    expect(wrapper.vm.currentAttempt.questionScoreMap).toEqual([]);
+
+    submissionService.studentResponse.mockResolvedValue({
+      data: studentResponseFixture
+    });
+
+    const selector = wrapper.findComponent({ name: "SubmissionSelector" });
+
+    selector.vm.$emit("select", 901);
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    submissionService.studentResponse.mockClear();
+
+    selector.vm.$emit("select", 900);
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    expect(submissionService.studentResponse).toHaveBeenCalledTimes(1);
+    expect(submissionService.studentResponse).toHaveBeenCalledWith(
+      1, "10", "100", "500", 900
+    );
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    expect(wrapper.vm.currentAttempt.loaded).toBe(true);
+    expect(wrapper.vm.currentAttempt.studentResponse).toEqual(studentResponseFixture);
+  });
+
+  it("computes a calculated grade of 0 for an attempt with no question scores", async () => {
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    const attempt = { calculatedGrade: { grade: 7, touched: false } };
+
+    wrapper.vm.updateCalculatedGrade(attempt);
+
+    expect(attempt.calculatedGrade.grade).toBe(0);
+  });
+
+  it("computes the calculated grade from only the numeric question scores", async () => {
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+
+    const attempt = {
+      calculatedGrade: { grade: 0, touched: false },
+      questionScoreMap: { 1: "3", 2: null, 3: "not a number", 4: 1.5 }
+    };
+
+    wrapper.vm.updateCalculatedGrade(attempt);
+
+    expect(attempt.calculatedGrade.grade).toBe(4.5);
+  });
+
   it("marks the correct answer and the (incorrect) student response for an MC question", async () => {
     const wrapper = mount();
     await flushPromises();
@@ -325,12 +463,15 @@ describe("StudentSubmissionGrading", () => {
     expect(wrapper.text()).toContain("Unsaved Changes");
   });
 
-  it("saveExit persists submission + question scores and reports the step", async () => {
+  it("saveExit persists submission + question scores and reports the changed attempt", async () => {
     const wrapper = mount();
     await flushPromises();
     await wrapper.vm.$nextTick();
     await flushPromises();
     await wrapper.vm.$nextTick();
+
+    expect(wrapper.vm.currentAttempt.submissionId).toBe(900);
+    await wrapper.find('input[name="questionPoints"]').setValue(3);
 
     const reportStepSpy = vi.spyOn(apiModule(), "reportStep");
 
@@ -359,6 +500,25 @@ describe("StudentSubmissionGrading", () => {
       step: "student_submission",
       parameters: { submissionIds: "900" }
     });
+    // each report regrades its attempt and sends the student's grade to the LMS, so the attempt
+    // that wasn't changed isn't reported
+    expect(reportStepSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("saveExit reports no attempt when nothing changed", async () => {
+    const wrapper = mount();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+
+    const reportStepSpy = vi.spyOn(apiModule(), "reportStep");
+
+    await wrapper.vm.saveExit();
+    await flushPromises();
+
+    expect(submissionService.updateSubmissions).toHaveBeenCalled();
+    expect(reportStepSpy).not.toHaveBeenCalled();
   });
 
   it("covers the page with the standard loading overlay while saving", async () => {

@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,8 +21,14 @@ import org.mockito.MockitoAnnotations;
 
 import edu.iu.terracotta.base.BaseTest;
 import edu.iu.terracotta.dao.entity.Experiment;
+import edu.iu.terracotta.dao.entity.Exposure;
+import edu.iu.terracotta.dao.entity.ExposureGroupCondition;
+import edu.iu.terracotta.dao.entity.Outcome;
+import edu.iu.terracotta.dao.entity.OutcomeScore;
+import edu.iu.terracotta.dao.entity.Participant;
 import edu.iu.terracotta.dao.exceptions.OutcomeNotMatchingException;
 import edu.iu.terracotta.dao.model.dto.dashboard.results.outcomes.ResultsOutcomesDto;
+import edu.iu.terracotta.dao.model.dto.dashboard.results.outcomes.request.ResultsOutcomesRequestDto;
 import edu.iu.terracotta.dao.model.dto.dashboard.results.outcomes.enums.AlternateIdType;
 import edu.iu.terracotta.dao.model.dto.dashboard.results.outcomes.enums.OutcomeType;
 import edu.iu.terracotta.dao.model.dto.dashboard.results.outcomes.exposure.OutcomesExposureOverall;
@@ -330,6 +339,60 @@ public class ResultsOutcomesServiceImplTest extends BaseTest {
         Exception exception = assertThrows(IllegalArgumentException.class, () -> { resultsOutcomesService.outcomes(experiment, resultsOutcomesRequestDto); });
 
         assertEquals("Exception occurred processing outcomes for experiment ID: [1]. Request must contain at least one outcome.", exception.getMessage());
+    }
+
+    // the service is a shared singleton; a second dashboard load that starts while the first is still
+    // gathering its data (here, run from inside it) must not swap in its own experiment's participants
+    @Test
+    public void testOutcomesKeepsEachExperimentsOwnData() throws OutcomeNotMatchingException {
+        Experiment otherExperiment = mock(Experiment.class);
+        when(otherExperiment.getExperimentId()).thenReturn(2L);
+        when(otherExperiment.getConditions()).thenReturn(Collections.singletonList(condition));
+        Exposure otherExposure = mock(Exposure.class);
+        when(otherExposure.getExperiment()).thenReturn(otherExperiment);
+        when(otherExposure.getExposureId()).thenReturn(2L);
+        when(otherExposure.getTitle()).thenReturn("Other exposure");
+        Participant otherParticipant = mock(Participant.class);
+        when(otherParticipant.getConsent()).thenReturn(true);
+        when(otherParticipant.getParticipantId()).thenReturn(2L);
+        when(otherParticipant.getGroup()).thenReturn(group);
+        OutcomeScore otherOutcomeScore = mock(OutcomeScore.class);
+        when(otherOutcomeScore.getParticipant()).thenReturn(otherParticipant);
+        when(otherOutcomeScore.getScoreNumeric()).thenReturn(8F);
+        Outcome otherOutcome = mock(Outcome.class);
+        when(otherOutcome.getExposure()).thenReturn(otherExposure);
+        when(otherOutcome.getMaxPoints()).thenReturn(10F);
+        when(otherOutcome.getOutcomeScores()).thenReturn(Collections.singletonList(otherOutcomeScore));
+        ExposureGroupCondition otherExposureGroupCondition = mock(ExposureGroupCondition.class);
+        when(otherExposureGroupCondition.getCondition()).thenReturn(condition);
+        when(otherExposureGroupCondition.getExposure()).thenReturn(otherExposure);
+        when(otherExposureGroupCondition.getGroup()).thenReturn(group);
+        UUID otherOutcomeUuid = UUID.randomUUID();
+        ResultsOutcomesRequestDto otherRequest = mock(ResultsOutcomesRequestDto.class);
+        when(otherRequest.getOutcomeIds()).thenReturn(Collections.singletonList(otherOutcomeUuid));
+        when(outcomeRepository.findByUuid(otherOutcomeUuid)).thenReturn(otherOutcome);
+        when(participantRepository.findByExperiment_ExperimentId(2L)).thenReturn(Collections.singletonList(otherParticipant));
+        when(exposureGroupConditionRepository.findByCondition_Experiment_ExperimentId(2L)).thenReturn(Collections.singletonList(otherExposureGroupCondition));
+        List<ResultsOutcomesDto> firstResult = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            firstResult.add(resultsOutcomesService.outcomes(experiment, resultsOutcomesRequestDto));
+            return Collections.emptyList();
+        }).when(treatmentRepository).findByCondition_Experiment_ExperimentIdOrderByCondition_ConditionIdAsc(2L);
+
+        ResultsOutcomesDto other = resultsOutcomesService.outcomes(otherExperiment, otherRequest);
+        ResultsOutcomesDto first = firstResult.get(0);
+
+        assertEquals(0.5, first.getConditions().getRows().get(0).getMean());
+        assertEquals(1, first.getConditions().getRows().get(0).getNumber());
+        assertEquals(EXPOSURE_TITLE, first.getExposures().getRows().get(0).getTitle());
+        assertEquals(0.5, first.getExposures().getRows().get(0).getMean());
+
+        assertEquals(0.8, other.getConditions().getRows().get(0).getMean(), 0.0001);
+        assertEquals(1, other.getConditions().getRows().get(0).getNumber());
+        assertEquals("Other exposure", other.getExposures().getRows().get(0).getTitle());
+        assertEquals(0.8, other.getExposures().getRows().get(0).getMean(), 0.0001);
+        assertEquals(1, other.getExposures().getRows().get(0).getNumber());
     }
 
 }

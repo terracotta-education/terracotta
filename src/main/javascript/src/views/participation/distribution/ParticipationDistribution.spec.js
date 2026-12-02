@@ -102,6 +102,37 @@ describe("ParticipationDistribution", () => {
     });
   });
 
+  it("saves once when Select is double clicked, showing the buttons busy while the save runs", async () => {
+    let resolveUpdate;
+    experimentService.update.mockReturnValue(
+      new Promise(resolve => {
+        resolveUpdate = resolve;
+      })
+    );
+    apiService.reportStep.mockResolvedValue({ status: 200 });
+
+    const wrapper = mountComponent(ParticipationDistribution, {
+      props: { experiment: buildExperiment() }
+    });
+
+    await expandPanel(wrapper, 0);
+    const selectButton = wrapper.findAllComponents({ name: "VBtn" })[0];
+    selectButton.trigger("click");
+    selectButton.trigger("click");
+    await wrapper.vm.$nextTick();
+
+    expect(experimentService.update).toHaveBeenCalledTimes(1);
+    expect(selectButton.props("loading")).toBe(true);
+    expect(selectButton.props("disabled")).toBe(true);
+
+    resolveUpdate({ status: 200 });
+    await flushPromisesAndTicks(wrapper);
+
+    expect(experimentService.update).toHaveBeenCalledTimes(1);
+    expect(apiService.reportStep).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
   it("selecting Custom routes to ParticipationCustomDistribution", async () => {
     experimentService.update.mockResolvedValue({ status: 200 });
     apiService.reportStep.mockResolvedValue({ status: 200 });

@@ -29,8 +29,8 @@ describe("treatment store", () => {
   });
 
   describe("createTreatment", () => {
-    it("returns an existing treatment for the assignment without calling the service", async () => {
-      const existing = { treatmentId: 1, assignmentId: "42" };
+    it("returns an existing treatment for the assignment and condition without calling the service", async () => {
+      const existing = { treatmentId: 1, assignmentId: "42", conditionId: "b" };
       store.treatments = [existing];
 
       const result = await store.createTreatment(["a", "b", "42"]);
@@ -38,6 +38,19 @@ describe("treatment store", () => {
       expect(treatmentService.create).not.toHaveBeenCalled();
       expect(result).toEqual({ status: 200, data: existing });
       expect(store.treatment).toEqual(existing);
+    });
+
+    it("creates a treatment for another condition of the same assignment instead of returning the cached one", async () => {
+      const firstCondition = { treatmentId: 1, assignmentId: "42", conditionId: "b" };
+      const secondCondition = { treatmentId: 2, assignmentId: "42", conditionId: "c" };
+      store.treatments = [firstCondition];
+      treatmentService.create.mockResolvedValue({ status: 201, data: secondCondition });
+
+      const result = await store.createTreatment(["a", "c", "42"]);
+
+      expect(treatmentService.create).toHaveBeenCalledWith("a", "c", "42");
+      expect(result).toEqual({ status: 201, data: secondCondition });
+      expect(store.treatment).toEqual(secondCondition);
     });
 
     it("creates a new treatment when none exists for the assignment", async () => {

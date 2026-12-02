@@ -1,5 +1,7 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -522,6 +524,39 @@ public class QuestionSubmissionServiceImplTest extends BaseTest {
         assertNotNull(result);
         assertEquals(1, result.size());
         verify(answerSubmissionService).postAnswerSubmission(eq(answerSubmissionDto), anyLong());
+    }
+
+    // a student saving the same attempt from two tabs: the second waits on the submission's row,
+    // then finds the question submission the first saved
+    // a question that can't be found has no question submission to duplicate, so the recheck is
+    // skipped and the request fails on the missing question as it did before
+    @Test
+    public void testPostQuestionSubmissionsSkipsTheDuplicateRecheckForAnUnknownQuestion() {
+        UUID questionUuid = UUID.randomUUID();
+        when(questionRepository.findByUuid(questionUuid)).thenReturn(null);
+        QuestionSubmissionDto dto = QuestionSubmissionDto.builder().questionId(questionUuid).answerSubmissionDtoList(new ArrayList<>()).build();
+
+        Exception exception = assertThrows(DataServiceException.class, () -> questionSubmissionService.postQuestionSubmissions(List.of(dto), 1L, 2L, false));
+
+        assertTrue(exception.getMessage().contains("Question does not exist"));
+        verify(submissionRepository).lockBySubmissionId(2L);
+        verify(questionSubmissionRepository, never()).existsBySubmission_Assessment_AssessmentIdAndSubmission_SubmissionIdAndQuestion_QuestionId(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    public void testPostQuestionSubmissionsRechecksForADuplicateAfterLockingTheSubmission() {
+        UUID questionUuid = UUID.randomUUID();
+        when(questionRepository.findByUuid(questionUuid)).thenReturn(question);
+        when(question.getQuestionId()).thenReturn(9L);
+        when(questionSubmissionRepository.existsBySubmission_Assessment_AssessmentIdAndSubmission_SubmissionIdAndQuestion_QuestionId(1L, 2L, 9L)).thenReturn(true);
+        QuestionSubmissionDto dto = QuestionSubmissionDto.builder().questionId(questionUuid).answerSubmissionDtoList(new ArrayList<>()).build();
+
+        assertThrows(DuplicateQuestionException.class, () -> questionSubmissionService.postQuestionSubmissions(List.of(dto), 1L, 2L, false));
+
+        InOrder inOrder = inOrder(submissionRepository, questionSubmissionRepository);
+        inOrder.verify(submissionRepository).lockBySubmissionId(2L);
+        inOrder.verify(questionSubmissionRepository).existsBySubmission_Assessment_AssessmentIdAndSubmission_SubmissionIdAndQuestion_QuestionId(1L, 2L, 9L);
+        verify(questionSubmissionRepository, never()).save(any(QuestionSubmission.class));
     }
 
     @Test

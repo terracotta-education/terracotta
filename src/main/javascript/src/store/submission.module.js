@@ -114,8 +114,10 @@ export const submission = defineStore("submission", {
         const { data } =
           await submissionService.studentResponse(...payload);
 
+        // a stale response still goes back to its caller, which stores it on the
+        // attempt it was fetched for, but it must not replace the newer shared state
         if (requestId !== studentResponseRequestId) {
-          return this.studentResponse;
+          return data;
         }
 
         this.studentResponse = data;

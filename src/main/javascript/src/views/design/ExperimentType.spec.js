@@ -134,6 +134,40 @@ describe("ExperimentType", () => {
     expect(reportStepSpy).not.toHaveBeenCalled();
   });
 
+  it("saves once when Select is double clicked, disabling it while the save runs", async () => {
+    let resolveUpdate;
+    experimentService.update.mockReturnValue(
+      new Promise(resolve => {
+        resolveUpdate = resolve;
+      })
+    );
+    const reportStepSpy = vi.spyOn(apiStore, "reportStep");
+
+    const wrapper = mount();
+
+    const selectButton = wrapper
+      .findAll("button")
+      .filter(btn => btn.text() === "Select")[0];
+
+    selectButton.trigger("click");
+    selectButton.trigger("click");
+    await wrapper.vm.$nextTick();
+
+    expect(experimentService.update).toHaveBeenCalledTimes(1);
+    // no Select button is left clickable while the save runs
+    expect(
+      wrapper
+        .findAll("button")
+        .filter(btn => btn.text() === "Select" && btn.attributes("disabled") === undefined)
+    ).toHaveLength(0);
+
+    resolveUpdate({ status: 200 });
+    await flushPromises();
+
+    expect(experimentService.update).toHaveBeenCalledTimes(1);
+    expect(reportStepSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a Swal error when saving fails", async () => {
     experimentService.update.mockResolvedValue({ message: "boom" });
 
