@@ -41,14 +41,19 @@ public class LmsAssignmentDeletionSchedulerServiceImpl implements LmsAssignmentD
         SchedulerClient client = schedulerClient.getIfAvailable();
 
         if (enabled && client != null) {
-            client.scheduleIfNotExists(
-                LmsAssignmentDeletionSchedulerRunner.LMS_ASSIGNMENT_DELETE_TASK
-                    .instance(deletion.taskInstanceId())
-                    .data(deletion)
-                    .scheduledTo(Instant.now())
-            );
+            try {
+                client.scheduleIfNotExists(
+                    LmsAssignmentDeletionSchedulerRunner.LMS_ASSIGNMENT_DELETE_TASK
+                        .instance(deletion.taskInstanceId())
+                        .data(deletion)
+                        .scheduledTo(Instant.now())
+                );
 
-            return;
+                return;
+            } catch (RuntimeException e) {
+                // e.g. the task couldn't be stored: delete it now rather than leave it in the LMS
+                log.error("Couldn't queue deleting the assignment [{}] (LMS ID: [{}]) in the LMS, deleting it now", deletion.title(), deletion.lmsAssignmentId(), e);
+            }
         }
 
         try {

@@ -70,6 +70,20 @@ class LmsAssignmentDeletionSchedulerServiceImplTest {
         verifyNoInteractions(apiClient);
     }
 
+    // the task couldn't be stored (the data once failed to serialize): it's deleted now instead of
+    // being left in the LMS
+    @Test
+    void testScheduleThatCantBeQueuedDeletesRightAway() throws Exception {
+        when(schedulerClientProvider.getIfAvailable()).thenReturn(schedulerClient);
+        when(schedulerClient.scheduleIfNotExists(any(SchedulableInstance.class))).thenThrow(new IllegalStateException("Failed to serialize object"));
+        when(ltiUserRepository.findById(7L)).thenReturn(Optional.of(instructor));
+        when(apiClient.listAssignment(instructor, "course-1", "42")).thenReturn(Optional.of(lmsAssignment));
+
+        service.schedule(DELETION);
+
+        verify(apiClient).deleteAssignmentInLms(lmsAssignment, "course-1", instructor);
+    }
+
     @Test
     void testScheduleWithoutASchedulerDeletesRightAway() throws Exception {
         when(schedulerClientProvider.getIfAvailable()).thenReturn(null);
