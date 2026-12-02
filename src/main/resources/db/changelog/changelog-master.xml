@@ -97,4 +97,5 @@
   <include file="db/changelog/2026/10/07-01-changelog.xml"/>
   <include file="db/changelog/2026/10/08-01-changelog.xml"/>
   <include file="db/changelog/2026/11/17-01-changelog.xml"/>
+  <include file="db/changelog/2026/11/30-01-changelog.xml"/>
 </databaseChangeLog>

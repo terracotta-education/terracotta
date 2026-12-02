@@ -58,12 +58,14 @@ import edu.iu.terracotta.exceptions.IdInPostException;
 import edu.iu.terracotta.exceptions.MultipleAttemptsSettingsValidationException;
 import edu.iu.terracotta.exceptions.RevealResponsesSettingValidationException;
 import edu.iu.terracotta.exceptions.TitleValidationException;
+import edu.iu.terracotta.runner.lmsassignmentdelete.model.LmsAssignmentDeletion;
 import edu.iu.terracotta.service.app.AssessmentService;
 import edu.iu.terracotta.service.app.AssignmentService;
 import edu.iu.terracotta.service.app.AssignmentTreatmentService;
 import edu.iu.terracotta.service.app.ComponentUtils;
 import edu.iu.terracotta.service.app.ParticipantService;
 import edu.iu.terracotta.service.app.SubmissionService;
+import edu.iu.terracotta.service.app.async.LmsGradeSyncAsyncService;
 import edu.iu.terracotta.service.app.integrations.IntegrationLaunchService;
 import edu.iu.terracotta.service.app.integrations.IntegrationTokenService;
 import edu.iu.terracotta.service.caliper.CaliperService;
@@ -131,6 +133,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final LmsUtils lmsUtils;
     private final ParticipantService participantService;
     private final SubmissionService submissionService;
+    private final LmsGradeSyncAsyncService lmsGradeSyncAsyncService;
     private final ApiClient apiClient;
 
     @PersistenceContext private EntityManager entityManager;
@@ -395,14 +398,13 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
-    public void sendAssignmentGradeToLms(Assignment assignment) throws ConnectionException, DataServiceException, ApiException, IOException, TerracottaConnectorException {
+    public void sendAssignmentGradeToLms(Assignment assignment) {
         List<Submission> submissionList = submissionRepository.findByAssessment_Treatment_Assignment_AssignmentId(assignment.getAssignmentId()).stream()
             .filter(Submission::isSubmitted)
             .toList();
 
-        // fetches AGS tokens once instead of once per submission
-        // deepcode ignore Ssrf: grades go to the AGS line item and token endpoints of the platform, which come from the stored PlatformDeployment and the verified LTI launch claims, never from this request
-        submissionService.sendSubmissionGradesToLmsWithLti(submissionList, false);
+        // in the background, once this transaction commits
+        lmsGradeSyncAsyncService.sendLater(submissionList, false);
     }
 
     @Override
@@ -570,13 +572,9 @@ public class AssignmentServiceImpl implements AssignmentService {
         assignment.setResourceLinkId(resourceLinkId);
         save(assignment);
 
-        try {
-            // send the grades back to LMS if assignment is published
-            if (assignment.isPublished()) {
-                sendAssignmentGradeToLms(assignment);
-            }
-        } catch (ApiException | ConnectionException | DataServiceException | IOException e) {
-            log.error(String.format("An exception occurred sending submission grades to LMS from assignment ID: [%s] to LMS ID: [%s]", assignment.getAssignmentId(), assignment.getLmsAssignmentId()), e);
+        // send the grades back to LMS if assignment is published
+        if (assignment.isPublished()) {
+            sendAssignmentGradeToLms(assignment);
         }
 
         return assignment;
@@ -782,24 +780,23 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
-    public void deleteAllFromExperiment(Long id, SecuredInfo securedInfo) throws TerracottaConnectorException {
-        List<Assignment> assignmentList = assignmentRepository.findByExposure_Experiment_ExperimentId(id);
+    public List<LmsAssignmentDeletion> lmsDeletionsForExperiment(Long id, SecuredInfo securedInfo) {
+        LtiUserEntity instructorUser = ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(securedInfo.getUserId(), securedInfo.getPlatformDeploymentId());
 
-        if (CollectionUtils.isEmpty(assignmentList)) {
-            return;
+        if (instructorUser == null) {
+            return Collections.emptyList();
         }
 
-        for (Assignment assignment : assignmentList) {
-            try {
-                deleteAssignmentInLms(
-                    assignment,
-                    securedInfo.getLmsCourseId(),
-                    ltiUserRepository.findFirstByUserKeyAndPlatformDeployment_KeyId(securedInfo.getUserId(), securedInfo.getPlatformDeploymentId())
-                );
-            } catch (ApiException | AssignmentNotEditedException e) {
-                log.warn("Assignment : {} was not deleted in the LMS", assignment.getTitle());
-            }
-        }
+        return CollectionUtils.emptyIfNull(assignmentRepository.findByExposure_Experiment_ExperimentId(id)).stream()
+            .filter(assignment -> StringUtils.isNotBlank(assignment.getLmsAssignmentId()))
+            .map(assignment -> new LmsAssignmentDeletion(
+                instructorUser.getUserId(),
+                securedInfo.getLmsCourseId(),
+                assignment.getLmsAssignmentId(),
+                assignment.getTitle(),
+                assignment.getMetadata()
+            ))
+            .toList();
     }
 
     @Override

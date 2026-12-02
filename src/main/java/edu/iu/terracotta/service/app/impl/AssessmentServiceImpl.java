@@ -66,6 +66,7 @@ import edu.iu.terracotta.service.app.FileStorageService;
 import edu.iu.terracotta.service.app.ParticipantService;
 import edu.iu.terracotta.service.app.QuestionService;
 import edu.iu.terracotta.service.app.SubmissionService;
+import edu.iu.terracotta.service.app.async.LmsGradeSyncAsyncService;
 import edu.iu.terracotta.service.app.integrations.IntegrationClientService;
 import edu.iu.terracotta.service.app.integrations.IntegrationLaunchParameterService;
 import edu.iu.terracotta.service.app.integrations.IntegrationService;
@@ -136,6 +137,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final ParticipantService participantService;
     private final QuestionService questionService;
     private final SubmissionService submissionService;
+    private final LmsGradeSyncAsyncService lmsGradeSyncAsyncService;
 
     @PersistenceContext private EntityManager entityManager;
 
@@ -992,9 +994,8 @@ public class AssessmentServiceImpl implements AssessmentService {
         // only submitted attempts go to the LMS (as in AssignmentServiceImpl.sendAssignmentGradeToLms) -
         // one still in progress has no submitted date and would be posted as "Completed"; its
         // regraded score is sent when the student submits it.
-        // fetches AGS tokens once instead of once per submission
-        // deepcode ignore Ssrf: grades go to the AGS line item and token endpoints of the platform, which come from the stored PlatformDeployment and the verified LTI launch claims, never from this request
-        submissionService.sendSubmissionGradesToLmsWithLti(
+        // in the background, once this transaction commits
+        lmsGradeSyncAsyncService.sendLater(
             gradedSubmissions.stream()
                 .filter(Submission::isSubmitted)
                 .toList(),

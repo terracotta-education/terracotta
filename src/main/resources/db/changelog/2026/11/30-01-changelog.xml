@@ -1,0 +1,23 @@
+<?xml
+    version="1.1"
+    encoding="UTF-8"
+    standalone="no"
+?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+    <!--
+        The AGS line item (gradebook column) an assignment's grades are posted to, found by its
+        resource link, so sending a grade doesn't list every line item in the course first. The
+        resource link ID it was found for is kept with it: when the assignment is repointed to a
+        different link, the saved line item no longer applies and is looked up again.
+    -->
+    <changeSet author="rlong" id="1795996800000-01">
+        <addColumn tableName="terr_assignment">
+            <column name="lms_line_item_id" type="VARCHAR(2048)" afterColumn="resource_link_id"/>
+            <column name="lms_line_item_resource_link_id" type="VARCHAR(255)" afterColumn="lms_line_item_id"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
