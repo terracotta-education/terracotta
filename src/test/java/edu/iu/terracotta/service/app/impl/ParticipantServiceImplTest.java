@@ -1,5 +1,7 @@
 package edu.iu.terracotta.service.app.impl;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -688,6 +690,32 @@ public class ParticipantServiceImplTest extends BaseTest {
 
         verify(experimentRepository).markStarted(eq(1L), any(Timestamp.class));
         verify(experiment, never()).setStarted(any());
+    }
+
+    // the loaded experiment picks up the start time and version the update just wrote, so nothing
+    // later in this request saves the stale copy over them
+    @Test
+    public void testChangeConsentRefreshesTheLoadedExperimentAfterMarkingItStarted() throws ParticipantAlreadyStartedException, ExperimentNotMatchingException, ParticipantNotMatchingException {
+        when(securedInfo.getConsent()).thenReturn(true);
+        when(experiment.isStarted()).thenReturn(false);
+        when(entityManager.contains(experiment)).thenReturn(true);
+
+        participantService.changeConsent(participantDto, securedInfo, 1L);
+
+        InOrder inOrder = inOrder(experimentRepository, entityManager);
+        inOrder.verify(experimentRepository).markStarted(eq(1L), any(Timestamp.class));
+        inOrder.verify(entityManager).refresh(experiment);
+    }
+
+    @Test
+    public void testChangeConsentDoesNotRefreshAnExperimentOutsideTheSession() throws ParticipantAlreadyStartedException, ExperimentNotMatchingException, ParticipantNotMatchingException {
+        when(securedInfo.getConsent()).thenReturn(true);
+        when(experiment.isStarted()).thenReturn(false);
+        when(entityManager.contains(experiment)).thenReturn(false);
+
+        participantService.changeConsent(participantDto, securedInfo, 1L);
+
+        verify(entityManager, never()).refresh(experiment);
     }
 
     @Test

@@ -302,6 +302,18 @@ public class AnswerSubmissionServiceImplTest extends BaseTest {
 
     // two answers to one question at once: the second waits on the question submission's row
     // before checking for an existing answer
+    // an answer whose question submission can't be found has no row to lock
+    @Test
+    public void testPostAnswerSubmissionsDoesNotLockAnUnknownQuestionSubmission() throws Exception {
+        when(questionSubmissionRepository.findByUuid(any())).thenReturn(null);
+        AnswerSubmissionDto dto = AnswerSubmissionDto.builder().questionSubmissionId(UUID.randomUUID()).response("hi").build();
+
+        // the request still fails on the missing question submission, as before the lock was added
+        assertThrows(RuntimeException.class, () -> answerSubmissionService.postAnswerSubmissions(List.of(dto)));
+
+        verify(questionSubmissionRepository, never()).lockByQuestionSubmissionId(anyLong());
+    }
+
     @Test
     public void testPostAnswerSubmissionsLocksTheQuestionSubmissionBeforeCheckingForAnAnswer() throws Exception {
         when(answerEssaySubmissionRepository.findByQuestionSubmission_QuestionSubmissionId(anyLong())).thenReturn(Collections.emptyList());

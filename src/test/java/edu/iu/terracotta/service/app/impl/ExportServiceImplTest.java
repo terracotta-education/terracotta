@@ -355,6 +355,20 @@ public class ExportServiceImplTest extends BaseTest {
     }
 
     @Test
+    public void testHandleParticipantTreatmentCsvWritesTheAssignmentsDueDate() throws Exception {
+        Long participantId = participant.getParticipantId();
+        when(submissionService.getScoresFromMultipleSubmissions(anyList(), any(Assessment.class))).thenReturn(Map.of(participantId, 4.5F));
+        when(assignment.getDueDate()).thenReturn(Timestamp.valueOf("2026-12-15 23:59:00"));
+        ExportServiceImpl.ExportData exportData = new ExportServiceImpl.ExportData(List.of(exposureGroupCondition), List.of(assignment), List.of(treatment), List.of(), List.of());
+
+        Map<String, String> files = new HashMap<>();
+        ReflectionTestUtils.invokeMethod(exportService, "handleParticipantTreatmentCsv", List.of(participant), exportData, files);
+
+        String content = Files.readString(Path.of(files.get(ParticipantTreatmentCsv.FILENAME)));
+        assertTrue(content.contains("2026-12-15 23:59:00"));
+    }
+
+    @Test
     public void testHandleParticipantTreatmentCsvWritesNoRowsWhenParticipantNotConsented() throws Exception {
         when(participant.getConsent()).thenReturn(false);
 

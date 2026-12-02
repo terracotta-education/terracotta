@@ -528,6 +528,21 @@ public class QuestionSubmissionServiceImplTest extends BaseTest {
 
     // a student saving the same attempt from two tabs: the second waits on the submission's row,
     // then finds the question submission the first saved
+    // a question that can't be found has no question submission to duplicate, so the recheck is
+    // skipped and the request fails on the missing question as it did before
+    @Test
+    public void testPostQuestionSubmissionsSkipsTheDuplicateRecheckForAnUnknownQuestion() {
+        UUID questionUuid = UUID.randomUUID();
+        when(questionRepository.findByUuid(questionUuid)).thenReturn(null);
+        QuestionSubmissionDto dto = QuestionSubmissionDto.builder().questionId(questionUuid).answerSubmissionDtoList(new ArrayList<>()).build();
+
+        Exception exception = assertThrows(DataServiceException.class, () -> questionSubmissionService.postQuestionSubmissions(List.of(dto), 1L, 2L, false));
+
+        assertTrue(exception.getMessage().contains("Question does not exist"));
+        verify(submissionRepository).lockBySubmissionId(2L);
+        verify(questionSubmissionRepository, never()).existsBySubmission_Assessment_AssessmentIdAndSubmission_SubmissionIdAndQuestion_QuestionId(anyLong(), anyLong(), anyLong());
+    }
+
     @Test
     public void testPostQuestionSubmissionsRechecksForADuplicateAfterLockingTheSubmission() {
         UUID questionUuid = UUID.randomUUID();
