@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -19,15 +22,22 @@ import static org.mockito.Mockito.when;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.UnexpectedRollbackException;
 
 import edu.iu.terracotta.base.BaseTest;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
@@ -39,6 +49,7 @@ import edu.iu.terracotta.dao.model.enums.FeatureType;
 import edu.iu.terracotta.dao.model.enums.messaging.MessageStatus;
 import edu.iu.terracotta.dao.model.enums.messaging.MessageType;
 import edu.iu.terracotta.dao.repository.messaging.container.MessageContainerRepository;
+import edu.iu.terracotta.dao.repository.messaging.message.MessageConfigurationRepository;
 import edu.iu.terracotta.dao.repository.messaging.message.MessageRepository;
 import edu.iu.terracotta.exceptions.messaging.MessageSendConversationException;
 import edu.iu.terracotta.exceptions.messaging.MessageSendEmailException;
@@ -54,14 +65,19 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
     private static final long KEY_ID = 42L;
 
     @Mock private MessageContainerRepository messageContainerRepository;
+    @Mock private MessageConfigurationRepository messageConfigurationRepository;
     @Mock private MessageRepository messageRepository;
     @Mock private FeatureService featureService;
     @Mock private MessageConversationService messageConversationService;
     @Mock private MessageEmailService messageEmailService;
     @Mock private LmsReauthorizationNotificationService lmsReauthorizationNotificationService;
+    @Mock private PlatformTransactionManager transactionManager;
 
     private MessagingSchedulerServiceImpl messagingSchedulerService;
     private AtomicLong nextId;
+    private Map<Long, Message> messagesById;
+    private Map<Long, MessageContainer> containersById;
+    private List<TransactionStatus> transactions;
 
     @BeforeEach
     public void beforeEach() {
@@ -71,23 +87,63 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
 
         messagingSchedulerService = new MessagingSchedulerServiceImpl(
             messageContainerRepository,
+            messageConfigurationRepository,
             messageRepository,
             featureService,
             messageConversationService,
             messageEmailService,
-            lmsReauthorizationNotificationService
+            lmsReauthorizationNotificationService,
+            transactionManager
         );
 
         nextId = new AtomicLong(1L);
+        messagesById = new HashMap<>();
+        containersById = new HashMap<>();
+        transactions = new ArrayList<>();
 
-        when(messageRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        // each transaction the service starts gets its own status, so a test can tell them apart
+        when(transactionManager.getTransaction(any())).thenAnswer(invocation -> {
+            TransactionStatus transaction = mock(TransactionStatus.class);
+            transactions.add(transaction);
+
+            return transaction;
+        });
         when(messageContainerRepository.save(any(MessageContainer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(messageContainerRepository.findById(anyLong())).thenAnswer(invocation -> Optional.ofNullable(containersById.get(invocation.<Long>getArgument(0))));
+        when(messageRepository.findById(anyLong())).thenAnswer(invocation -> Optional.ofNullable(messagesById.get(invocation.<Long>getArgument(0))));
+        // the status updates write straight to the row; apply them to the test's entity the same way
+        when(messageConfigurationRepository.updateStatusIfCurrent(anyLong(), any(MessageStatus.class), any(MessageStatus.class))).thenAnswer(invocation -> {
+            Message message = messagesById.get(invocation.<Long>getArgument(0));
+
+            if (message == null || message.getStatus() != invocation.getArgument(1)) {
+                return 0;
+            }
+
+            message.getConfiguration().setStatus(invocation.getArgument(2));
+
+            return 1;
+        });
+        when(messageConfigurationRepository.updateStatus(anyLong(), any(MessageStatus.class))).thenAnswer(invocation -> {
+            Message message = messagesById.get(invocation.<Long>getArgument(0));
+
+            if (message == null) {
+                return 0;
+            }
+
+            message.getConfiguration().setStatus(invocation.getArgument(1));
+
+            return 1;
+        });
     }
 
     private MessageContainer buildContainer(MessageStatus status) {
-        return MessageContainer.builder()
+        MessageContainer container = MessageContainer.builder()
             .configuration(MessageContainerConfiguration.builder().status(status).build())
             .build();
+        container.setId(nextId.getAndIncrement());
+        containersById.put(container.getId(), container);
+
+        return container;
     }
 
     /**
@@ -113,6 +169,7 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
         doReturn(PlatformDeployment.builder().keyId(keyId).build()).when(spyMessage).getPlatformDeployment();
 
         container.getMessages().add(spyMessage);
+        messagesById.put(spyMessage.getId(), spyMessage);
 
         return spyMessage;
     }
@@ -129,7 +186,8 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
         Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
 
         assertTrue(result.isEmpty());
-        verify(messageRepository, never()).saveAll(anyList());
+        assertEquals(MessageStatus.READY, message.getConfiguration().getStatus());
+        verify(messageConfigurationRepository, never()).updateStatusIfCurrent(anyLong(), any(), any());
         verify(messageContainerRepository, never()).save(any());
         verifyNoInteractions(messageConversationService, messageEmailService);
     }
@@ -147,7 +205,8 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
         Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
 
         assertTrue(result.isEmpty());
-        verify(messageRepository, never()).saveAll(anyList());
+        assertEquals(MessageStatus.READY, message.getConfiguration().getStatus());
+        verify(messageConfigurationRepository, never()).updateStatusIfCurrent(anyLong(), any(), any());
         verify(messageContainerRepository, never()).save(any());
     }
 
@@ -325,22 +384,23 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
 
         assertTrue(result.isPresent());
         assertTrue(result.get().getProcessed().isEmpty());
+        assertEquals(MessageStatus.UNPUBLISHED, message.getConfiguration().getStatus());
         assertEquals(MessageStatus.UNPUBLISHED, container.getConfiguration().getStatus());
         verify(messageContainerRepository, times(1)).save(container);
         verifyNoInteractions(messageConversationService, messageEmailService);
     }
 
     @Test
-    public void testSendUsesFreshlyFetchedMessageForEachSendCall() throws Exception {
-        // simulates a prior message's getRecipients() clearing the shared persistence context
-        // mid-batch: messageRepository.findById returns a distinct, freshly-attached instance
-        // for each message, and that instance - not the one from the initial batch query -
-        // must be what's passed to the send services.
+    public void testSendUsesTheMessageLoadedInItsOwnTransaction() throws Exception {
+        // the copy from the claim's query belongs to a transaction that has already committed;
+        // the send must use the one loaded in the message's own transaction
         MessageContainer container = buildContainer(MessageStatus.PUBLISHED);
         Message message1 = buildMessage(container, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
         Message message2 = buildMessage(container, MessageStatus.READY, MessageType.EMAIL, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
         Message freshMessage1 = spy(Message.builder().configuration(message1.getConfiguration()).container(container).build());
         Message freshMessage2 = spy(Message.builder().configuration(message2.getConfiguration()).container(container).build());
+        doReturn(PlatformDeployment.builder().keyId(KEY_ID).build()).when(freshMessage1).getPlatformDeployment();
+        doReturn(PlatformDeployment.builder().keyId(KEY_ID).build()).when(freshMessage2).getPlatformDeployment();
 
         when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
             .thenReturn(List.of(message1, message2));
@@ -356,27 +416,114 @@ public class MessagingSchedulerServiceImplTest extends BaseTest {
         verify(messageConversationService, never()).send(message1);
         verify(messageEmailService, times(1)).send(freshMessage2);
         verify(messageEmailService, never()).send(message2);
-        // status mutations still apply to the original batch instances, since those are the
-        // ones saveAll() below persists
-        assertEquals(MessageStatus.SENT, message1.getConfiguration().getStatus());
-        assertEquals(MessageStatus.SENT, message2.getConfiguration().getStatus());
+        verify(messageConfigurationRepository).updateStatus(message1.getId(), MessageStatus.SENT);
+        verify(messageConfigurationRepository).updateStatus(message2.getId(), MessageStatus.SENT);
     }
 
     @Test
-    public void testSendFallsBackToOriginalMessageWhenFindByIdReturnsEmpty() throws Exception {
-        // findById is not stubbed in most other tests in this class, so it defaults to
-        // Optional.empty(); the send call must still fall back to the original instance
+    public void testSendSkipsAMessageDeletedAfterItWasClaimed() {
         MessageContainer container = buildContainer(MessageStatus.PUBLISHED);
         Message message = buildMessage(container, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
 
         when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
             .thenReturn(List.of(message));
         when(featureService.isFeatureEnabled(FeatureType.MESSAGING, KEY_ID)).thenReturn(true);
+        when(messageRepository.findById(message.getId())).thenReturn(Optional.empty());
 
         Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
 
         assertTrue(result.isPresent());
-        verify(messageConversationService, times(1)).send(message);
+        assertTrue(result.get().getProcessed().isEmpty());
+        verifyNoInteractions(messageConversationService, messageEmailService);
+    }
+
+    @Test
+    public void testSendClaimsOnlyMessagesStillReady() throws Exception {
+        MessageContainer container = buildContainer(MessageStatus.PUBLISHED);
+        Message message = buildMessage(container, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        // read as READY, but another run claims it before this run's claim reaches the row
+        Message takenByAnotherRun = buildMessage(container, MessageStatus.READY, MessageType.EMAIL, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+
+        when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
+            .thenReturn(List.of(message, takenByAnotherRun));
+        when(featureService.isFeatureEnabled(FeatureType.MESSAGING, KEY_ID)).thenReturn(true);
+        when(messageConfigurationRepository.updateStatusIfCurrent(takenByAnotherRun.getId(), MessageStatus.READY, MessageStatus.PROCESSING)).thenReturn(0);
+
+        Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
+
+        assertTrue(result.isPresent());
+        assertEquals(1, result.get().getProcessed().size());
+        assertEquals(message.getId(), result.get().getProcessed().get(0).getMessageId());
+        verify(messageConfigurationRepository).updateStatusIfCurrent(message.getId(), MessageStatus.READY, MessageStatus.PROCESSING);
+        verify(messageConversationService).send(message);
+        verifyNoInteractions(messageEmailService);
+        verify(messageConfigurationRepository, never()).updateStatus(eq(takenByAnotherRun.getId()), any());
+    }
+
+    @Test
+    public void testSendCommitsTheClaimBeforeSendingAndEachMessageSeparately() throws Exception {
+        MessageContainer container = buildContainer(MessageStatus.PUBLISHED);
+        Message message1 = buildMessage(container, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        Message message2 = buildMessage(container, MessageStatus.READY, MessageType.EMAIL, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+
+        when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
+            .thenReturn(List.of(message1, message2));
+        when(featureService.isFeatureEnabled(FeatureType.MESSAGING, KEY_ID)).thenReturn(true);
+
+        messagingSchedulerService.send();
+
+        // the claim, each message, and the container
+        assertEquals(4, transactions.size());
+        InOrder inOrder = inOrder(transactionManager, messageConfigurationRepository, messageConversationService, messageEmailService);
+        inOrder.verify(messageConfigurationRepository).updateStatusIfCurrent(message1.getId(), MessageStatus.READY, MessageStatus.PROCESSING);
+        inOrder.verify(messageConfigurationRepository).updateStatusIfCurrent(message2.getId(), MessageStatus.READY, MessageStatus.PROCESSING);
+        inOrder.verify(transactionManager).commit(transactions.get(0));
+        inOrder.verify(messageConversationService).send(message1);
+        inOrder.verify(messageConfigurationRepository).updateStatus(message1.getId(), MessageStatus.SENT);
+        inOrder.verify(transactionManager).commit(transactions.get(1));
+        inOrder.verify(messageEmailService).send(message2);
+        inOrder.verify(messageConfigurationRepository).updateStatus(message2.getId(), MessageStatus.SENT);
+        inOrder.verify(transactionManager).commit(transactions.get(2));
+    }
+
+    @Test
+    public void testSendFailingToCommitOneMessageKeepsAnotherMessageSent() throws Exception {
+        MessageContainer container = buildContainer(MessageStatus.PUBLISHED);
+        Message sentMessage = buildMessage(container, MessageStatus.READY, MessageType.CONVERSATION, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        Message failedMessage = buildMessage(container, MessageStatus.READY, MessageType.EMAIL, Timestamp.from(Instant.now().minusSeconds(600)), 0, KEY_ID);
+        List<TransactionStatus> failedTransaction = new ArrayList<>();
+
+        when(messageRepository.findAllByContainer_Configuration_StatusAndConfiguration_Status(MessageStatus.PUBLISHED, MessageStatus.READY))
+            .thenReturn(List.of(sentMessage, failedMessage));
+        when(featureService.isFeatureEnabled(FeatureType.MESSAGING, KEY_ID)).thenReturn(true);
+        // the email send fails in a way that leaves its transaction rollback-only (e.g. a failed
+        // flush), so that transaction's commit fails even though the error was caught
+        doAnswer(invocation -> {
+            failedTransaction.add(transactions.get(transactions.size() - 1));
+            throw new MessageSendEmailException("email boom", null);
+        }).when(messageEmailService).send(failedMessage);
+        doAnswer(invocation -> {
+            if (failedTransaction.contains(invocation.getArgument(0))) {
+                // nothing written in it is kept
+                failedMessage.getConfiguration().setStatus(MessageStatus.PROCESSING);
+                throw new UnexpectedRollbackException("Transaction silently rolled back because it has been marked as rollback-only");
+            }
+
+            return null;
+        }).when(transactionManager).commit(any());
+
+        Optional<MessagingScheduleResult> result = messagingSchedulerService.send();
+
+        assertTrue(result.isPresent());
+        assertEquals(2, result.get().getProcessed().size());
+        // the message sent before the failure stays sent, so the next run won't send it again
+        assertEquals(MessageStatus.SENT, sentMessage.getConfiguration().getStatus());
+        verify(transactionManager).commit(transactions.get(1));
+        verify(messageConfigurationRepository, never()).updateStatus(sentMessage.getId(), MessageStatus.READY);
+        // and the failed one is marked ERROR, not left PROCESSING or put back to READY
+        assertEquals(MessageStatus.ERROR, failedMessage.getConfiguration().getStatus());
+        assertFalse(result.get().getProcessed().get(1).getErrors().isEmpty());
+        assertEquals(MessageStatus.ERROR, container.getConfiguration().getStatus());
     }
 
     @Test
