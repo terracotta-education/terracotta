@@ -673,6 +673,20 @@ public class ParticipantServiceImplTest extends BaseTest {
         Participant retVal = participantService.changeConsent(participantDto, securedInfo, 1L);
 
         assertNotNull(retVal);
+        verify(experimentRepository, never()).markStarted(anyLong(), any());
+        verify(experiment, never()).setStarted(any());
+    }
+
+    // a class consenting as the experiment opens: saving the loaded experiment would fail every
+    // consent but the first on its version check
+    @Test
+    public void testChangeConsentMarksTheExperimentStartedInOneStatement() throws ParticipantAlreadyStartedException, ExperimentNotMatchingException, ParticipantNotMatchingException {
+        when(securedInfo.getConsent()).thenReturn(true);
+        when(experiment.isStarted()).thenReturn(false);
+
+        participantService.changeConsent(participantDto, securedInfo, 1L);
+
+        verify(experimentRepository).markStarted(eq(1L), any(Timestamp.class));
         verify(experiment, never()).setStarted(any());
     }
 
