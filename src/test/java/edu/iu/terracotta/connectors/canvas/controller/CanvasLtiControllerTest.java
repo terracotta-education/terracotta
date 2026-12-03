@@ -2,7 +2,10 @@ package edu.iu.terracotta.connectors.canvas.controller;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -40,7 +43,53 @@ public class CanvasLtiControllerTest {
     public void beforeEach() {
         canvasToolConfigurationService = mock(CanvasToolConfigurationService.class);
         canvasDynamicRegistrationService = mock(CanvasDynamicRegistrationService.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new CanvasLtiController(canvasToolConfigurationService, canvasDynamicRegistrationService)).build();
+        mockMvc = mockMvc(true, true);
+    }
+
+    private MockMvc mockMvc(boolean jsonEnabled, boolean dynamicRegistrationEnabled) {
+        return MockMvcBuilders.standaloneSetup(
+            new CanvasLtiController(canvasToolConfigurationService, canvasDynamicRegistrationService, jsonEnabled, dynamicRegistrationEnabled)).build();
+    }
+
+    @Test
+    public void testTheJsonUrlSaysWhenItsDisabled() throws Exception {
+        mockMvc(false, true).perform(get("/lti/canvas/config.json"))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error").value(CanvasLtiController.DISABLED_MESSAGE));
+
+        verify(canvasToolConfigurationService, never()).developerKeyConfiguration();
+    }
+
+    @Test
+    public void testDynamicRegistrationSaysWhenItsDisabled() throws Exception {
+        mockMvc(true, false).perform(get("/lti/canvas/registration").param("openid_configuration", "https://iu.instructure.com/x").param("registration_token", "t"))
+            .andExpect(status().isOk())
+            .andExpect(view().name(CanvasLtiController.REGISTRATION_TEMPLATE))
+            .andExpect(model().attribute("disabled", true));
+
+        verify(canvasDynamicRegistrationService, never()).register(any(), any());
+    }
+
+    @Test
+    public void testTheDisabledPageShowsTheMessage() {
+        ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
+        resolver.setPrefix("templates/");
+        resolver.setSuffix(".html");
+        SpringTemplateEngine engine = new SpringTemplateEngine();
+        engine.setTemplateResolver(resolver);
+
+        Context context = new Context();
+        context.setVariable("disabled", true);
+
+        String page = engine.process(CanvasLtiController.REGISTRATION_TEMPLATE, context);
+
+        assertTrue(page.contains("<title>Terracotta registration is disabled</title>"), page);
+        assertTrue(page.replaceAll("\\s+", " ").contains("This feature is currently disabled in Terracotta. Please contact"), page);
+        assertTrue(page.contains("mailto:info@terracotta.education"), page);
+        assertTrue(page.contains("org.imsglobal.lti.close"), page);
+        assertFalse(page.contains("couldn&#39;t be registered") || page.contains("couldn't be registered"), page);
+        assertFalse(page.contains("Terracotta is registered"), page);
     }
 
     @Test

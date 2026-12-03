@@ -57,6 +57,10 @@ A Canvas admin can add Terracotta in two ways, both built from Terracotta's own 
   `platform_guid`), then its address (`account_domain`), and its name for a new account. A
   self-hosted Canvas is only ever identified by its own address.
 
+Both are off unless `application.yml` turns them on with `lti13.json.enabled` and
+`lti13.dynamicRegistration.enabled`. While one is off, its address says the feature is disabled
+and gives `info@terracotta.education` to contact.
+
 Either way, Terracotta's access to the Canvas API (a separate Canvas API developer key) is still set
 up by hand.
 
