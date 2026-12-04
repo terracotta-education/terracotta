@@ -19,6 +19,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DropboxFolder extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {
@@ -80,7 +81,7 @@ public class DropboxFolder extends BaseBrightspaceModel implements Serializable 
     @JsonProperty("CategoryId") private Long categoryId;
     @JsonProperty("Name") private String name;
     @JsonProperty("CustomInstructions") private RichText customInstructions;
-    @JsonProperty("Attachments") private List<File> attachments;
+    @SuppressWarnings("serial") @JsonProperty("Attachments") private List<File> attachments;
     @JsonProperty("TotalFiles") private Integer totalFiles;
     @JsonProperty("UnreadFiles") private Integer unreadFiles;
     @JsonProperty("FlaggedFiles") private Integer flaggedFiles;
@@ -94,7 +95,7 @@ public class DropboxFolder extends BaseBrightspaceModel implements Serializable 
     @JsonProperty("Assessment") private Assessment assessment;
     @JsonProperty("NotificationEmail") private String notificationEmail;
     @JsonProperty("IsHidden") private Boolean isHidden;
-    @JsonProperty("LinkAttachments") private List<Link> linkAttachments;
+    @SuppressWarnings("serial") @JsonProperty("LinkAttachments") private List<Link> linkAttachments;
     @JsonProperty("ActivityId") private String activityId;
     @JsonProperty("IsAnonymous") private Boolean isAnonymous;
     @JsonProperty("DropboxType") private Integer dropboxType;

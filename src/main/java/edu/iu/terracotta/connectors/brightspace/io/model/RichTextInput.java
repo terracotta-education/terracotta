@@ -20,6 +20,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RichTextInput extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {

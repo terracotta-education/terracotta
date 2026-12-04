@@ -72,7 +72,7 @@ import java.util.Map;
 @Getter
 @Setter
 @SuppressWarnings({"PMD.GuardLogStatement", "ConstantConditions", "PMD.SingletonClassReturningNewInstance", "unchecked"})
-public class Lti3Request {
+public final class Lti3Request {
 
     @Value("${app.lti.data.verbose.logging.enabled:false}")
     private boolean ltiDataVerboseLoggingEnabled;

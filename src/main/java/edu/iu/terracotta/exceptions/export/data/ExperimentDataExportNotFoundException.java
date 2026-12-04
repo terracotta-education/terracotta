@@ -1,6 +1,7 @@
 package edu.iu.terracotta.exceptions.export.data;
 
 public class ExperimentDataExportNotFoundException extends Exception {
+    private static final long serialVersionUID = 1L;
 
     public ExperimentDataExportNotFoundException(String message) {
         super(message);

@@ -19,6 +19,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UserGradeValuePaged extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {
@@ -33,6 +34,6 @@ public class UserGradeValuePaged extends BaseBrightspaceModel implements Seriali
      */
 
     @JsonProperty("Next") private String next;
-    @JsonProperty("Objects") private List<UserGradeValue> objects;
+    @SuppressWarnings("serial") @JsonProperty("Objects") private List<UserGradeValue> objects;
 
 }

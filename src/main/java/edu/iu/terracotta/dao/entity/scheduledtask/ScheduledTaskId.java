@@ -8,6 +8,7 @@ import lombok.EqualsAndHashCode;
 @Embeddable
 @EqualsAndHashCode
 public class ScheduledTaskId implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     public String taskName;
     public String taskInstance;
