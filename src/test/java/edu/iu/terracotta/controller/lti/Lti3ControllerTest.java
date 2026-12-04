@@ -109,7 +109,7 @@ public class Lti3ControllerTest extends BaseTest {
         when(platformDeployment.getLmsApprovedAccount()).thenReturn(LmsApprovedAccount.builder().name("IU").status(LmsApprovedAccountStatus.PENDING).build());
         when(lmsApprovedAccountService.allowsLaunch(platformDeployment)).thenReturn(false);
 
-        try (MockedStatic<Lti3Request> ignored = mockLti3Request()) {
+        try (MockedStatic<Lti3Request> _ = mockLti3Request()) {
             String result = callHome();
 
             assertEquals(Lti3Controller.LMS_ACCOUNT_UNAVAILABLE, result);
@@ -124,7 +124,7 @@ public class Lti3ControllerTest extends BaseTest {
         when(platformDeployment.getLmsApprovedAccount()).thenReturn(LmsApprovedAccount.builder().name("IU").status(LmsApprovedAccountStatus.REVOKED).build());
         when(lmsApprovedAccountService.allowsLaunch(platformDeployment)).thenReturn(false);
 
-        try (MockedStatic<Lti3Request> ignored = mockLti3Request()) {
+        try (MockedStatic<Lti3Request> _ = mockLti3Request()) {
             assertEquals(Lti3Controller.LMS_ACCOUNT_UNAVAILABLE, callHome());
             verify(model).addAttribute("pending", false);
         }
