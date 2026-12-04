@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -81,7 +82,7 @@ class LmsAssignmentDeletionSchedulerServiceImplTest {
     @Test
     void testScheduleThatCantBeQueuedDeletesRightAway() throws Exception {
         when(schedulerClientProvider.getIfAvailable()).thenReturn(schedulerClient);
-        when(schedulerClient.scheduleIfNotExists(any(SchedulableInstance.class))).thenThrow(new IllegalStateException("Failed to add new execution"));
+        when(schedulerClient.scheduleIfNotExists(ArgumentMatchers.<SchedulableInstance<LmsAssignmentDeletion>>any())).thenThrow(new IllegalStateException("Failed to add new execution"));
         when(ltiUserRepository.findById(7L)).thenReturn(Optional.of(instructor));
         when(apiClient.listAssignment(instructor, "course-1", "42")).thenReturn(Optional.of(lmsAssignment));
 

@@ -157,7 +157,7 @@ public class CanvasApiFactoryExtended {
         try {
             Constructor<T> constructor = concreteClass.getConstructor(String.class, Integer.class, OauthToken.class, RestClient.class, Integer.TYPE, Integer.TYPE, Integer.class, Boolean.class);
 
-            return (T) constructor.newInstance(this.canvasBaseUrl, CANVAS_API_VERSION, oauthToken, restClient, this.connectTimeout, this.readTimeout, paginationPageSize, false);
+            return constructor.newInstance(this.canvasBaseUrl, CANVAS_API_VERSION, oauthToken, restClient, this.connectTimeout, this.readTimeout, paginationPageSize, false);
         } catch (InvocationTargetException | IllegalAccessException | InstantiationException | NoSuchMethodException var7) {
             throw new UnsupportedOperationException("Unknown error instantiating the concrete API class: " + type.getName(), var7);
         }
@@ -177,7 +177,7 @@ public class CanvasApiFactoryExtended {
 
         try {
             Constructor<T> constructor = concreteClass.getConstructor(String.class, Integer.class, OauthToken.class, RestClient.class, Integer.TYPE, Integer.TYPE, Integer.class, Boolean.class);
-            return (T) constructor.newInstance(this.canvasBaseUrl, CANVAS_API_VERSION, oauthToken, restClient, this.connectTimeout, this.readTimeout, null, serializeNulls);
+            return constructor.newInstance(this.canvasBaseUrl, CANVAS_API_VERSION, oauthToken, restClient, this.connectTimeout, this.readTimeout, null, serializeNulls);
         } catch (InvocationTargetException | IllegalAccessException | InstantiationException | NoSuchMethodException var7) {
             throw new UnsupportedOperationException("Unknown error instantiating the concrete API class: " + type.getName(), var7);
         }

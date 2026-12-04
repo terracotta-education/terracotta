@@ -80,7 +80,7 @@ public class BrightspaceApiFactory {
         }
 
         try {
-            return (T) concreteClass.getConstructor(
+            return concreteClass.getConstructor(
                 String.class,
                 ApiVersion.class,
                 OauthToken.class,
@@ -117,7 +117,7 @@ public class BrightspaceApiFactory {
         }
 
         try {
-            return (T) concreteClass.getConstructor(
+            return concreteClass.getConstructor(
                 String.class,
                 ApiVersion.class,
                 OauthToken.class,

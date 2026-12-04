@@ -19,6 +19,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ContentObjectModule extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {
@@ -50,7 +51,7 @@ public class ContentObjectModule extends BaseBrightspaceModel implements Seriali
    @JsonProperty("Description") private RichText description;
    @JsonProperty("Duration") private Integer duration;
    @JsonProperty("Id") private Long id;
-   @JsonProperty("Structure") private List<ContentObjectTopic> structure;
+   @SuppressWarnings("serial") @JsonProperty("Structure") private List<ContentObjectTopic> structure;
    @JsonProperty("Color") private String color;
    @JsonProperty("ParentModuleId") private Long parentModuleId;
    @JsonProperty("LastModifiedDate") private String lastModifiedDate;

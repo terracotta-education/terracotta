@@ -509,6 +509,8 @@ public class IntegrationServiceImplTest extends BaseTest {
     }
 
     private static class RestTemplateTestException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         RestTemplateTestException(String message) {
             super(message);
         }

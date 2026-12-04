@@ -19,6 +19,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class LtiAdvantageLinkUpdate extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {
@@ -42,7 +43,7 @@ public class LtiAdvantageLinkUpdate extends BaseBrightspaceModel implements Seri
     @JsonProperty("Type") private Integer type;
     @JsonProperty("Height") private Integer height;
     @JsonProperty("Width") private Integer width;
-    @JsonProperty("CustomParameters") private List<CustomParameter> customParameters;
+    @SuppressWarnings("serial") @JsonProperty("CustomParameters") private List<CustomParameter> customParameters;
 
     public static LtiAdvantageLinkUpdate from(LtiAdvantageLink ltiAdvantageLink) {
         if (ltiAdvantageLink == null) {
