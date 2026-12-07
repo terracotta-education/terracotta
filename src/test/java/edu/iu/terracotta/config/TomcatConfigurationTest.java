@@ -15,6 +15,11 @@ class TomcatConfigurationTest {
     }
 
     @Test
+    void testAllowsLargerRequestHeadersThanTomcatsDefault() {
+        contextRunner.run(context -> assertEquals("32KB", context.getEnvironment().getProperty("server.max-http-request-header-size")));
+    }
+
+    @Test
     void testAServersOwnConfigWins() {
         contextRunner
             .withPropertyValues("server.tomcat.max-locale-count=20")
