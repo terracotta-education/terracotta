@@ -53,7 +53,6 @@ class LmsAssignmentDeletionSchedulerRunnerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void testTaskDeletesTheAssignment() throws Exception {
         OneTimeTask<LmsAssignmentDeletion> task = (OneTimeTask<LmsAssignmentDeletion>) runner.lmsAssignmentDeleteTask(lmsAssignmentDeletionSchedulerService);
 
@@ -64,7 +63,6 @@ class LmsAssignmentDeletionSchedulerRunnerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void testTaskFailsWhenTheLmsFails() throws Exception {
         OneTimeTask<LmsAssignmentDeletion> task = (OneTimeTask<LmsAssignmentDeletion>) runner.lmsAssignmentDeleteTask(lmsAssignmentDeletionSchedulerService);
         doThrow(new ApiException("down")).when(lmsAssignmentDeletionSchedulerService).delete(DELETION);
@@ -98,7 +96,7 @@ class LmsAssignmentDeletionSchedulerRunnerTest {
         ExecutionOperations<LmsAssignmentDeletion> operations = mock(ExecutionOperations.class);
         task.getFailureHandler().onFailure(failedTry(3, done), operations);
 
-        verify(operations).stop();
+        verify(operations).remove();
         verify(operations, never()).reschedule(any(), any());
     }
 

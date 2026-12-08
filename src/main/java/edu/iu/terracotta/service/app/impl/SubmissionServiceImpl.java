@@ -72,6 +72,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -908,7 +909,7 @@ public class SubmissionServiceImpl implements SubmissionService {
      */
     private String lineItemId(Assignment assignment) throws ConnectionException, TerracottaConnectorException {
         if (StringUtils.isNotBlank(assignment.getLmsLineItemId())
-                && StringUtils.equals(assignment.getLmsLineItemResourceLinkId(), assignment.getResourceLinkId())) {
+                && Strings.CS.equals(assignment.getLmsLineItemResourceLinkId(), assignment.getResourceLinkId())) {
             return assignment.getLmsLineItemId();
         }
 

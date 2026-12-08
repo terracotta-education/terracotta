@@ -1,6 +1,7 @@
 package edu.iu.terracotta.exceptions;
 
 public class TitleValidationException extends Exception {
+    private static final long serialVersionUID = 1L;
 
     // the message is shown to the user; the log message, when given, names what failed for the logs
     private final String logMessage;

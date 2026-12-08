@@ -148,7 +148,6 @@ public class MessageEmailServiceImpl implements MessageEmailService {
                             )
                         )
                     );
-                    inputStream.close();
                 } catch (Exception e) {
                     log.error("Error retrieving file ID: [{}] from the LMS for message with ID: [{}]", attachment.getId(), message.getId(), e);
                 }

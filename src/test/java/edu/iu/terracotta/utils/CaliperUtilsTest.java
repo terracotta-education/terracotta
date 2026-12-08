@@ -230,8 +230,7 @@ public class CaliperUtilsTest {
         assertEquals("urn:session_id_localized:" + APPLICATION_URL + "/lti/oauth_nonce/nonce-123", session.getId());
         assertEquals(EntityType.LTI_SESSION, session.getType());
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> messageParameters = (Map<String, Object>) session.getMessageParameters();
+        Map<String, Object> messageParameters = session.getMessageParameters();
 
         assertEquals("course-1", messageParameters.get("lms_course_id"));
         assertEquals("assignment-1", messageParameters.get("lms_assignment_id"));
@@ -258,8 +257,7 @@ public class CaliperUtilsTest {
 
         LtiSession session = CaliperUtils.prepareLtiSession(APPLICATION_URL, securedInfo, "context-1");
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> messageParameters = (Map<String, Object>) session.getMessageParameters();
+        Map<String, Object> messageParameters = session.getMessageParameters();
 
         assertFalse(messageParameters.containsKey("lms_assignment_id"));
     }
@@ -279,8 +277,7 @@ public class CaliperUtilsTest {
 
         LtiSession session = CaliperUtils.prepareLtiSession(APPLICATION_URL, securedInfo, "context-1");
 
-        @SuppressWarnings("unchecked")
-        Map<String, Object> messageParameters = (Map<String, Object>) session.getMessageParameters();
+        Map<String, Object> messageParameters = session.getMessageParameters();
 
         assertFalse(messageParameters.containsKey("lms_assignment_id"));
     }
@@ -300,7 +297,7 @@ public class CaliperUtilsTest {
         CourseSection group = CaliperUtils.prepareGroup(ltiMembershipEntity, securedInfo);
 
         assertTrue(group instanceof CourseSection);
-        CourseSection courseSection = (CourseSection) group;
+        CourseSection courseSection = group;
         assertEquals(BASE_URL + "/courses/course-42", courseSection.getId());
         assertEquals("My Course Title", courseSection.getName());
         assertEquals(EntityType.COURSE_OFFERING, courseSection.getType());

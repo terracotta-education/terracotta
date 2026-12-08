@@ -44,10 +44,9 @@ public class LmsAssignmentDeletionSchedulerRunner {
     Task<LmsAssignmentDeletion> lmsAssignmentDeleteTask(@Lazy LmsAssignmentDeletionSchedulerService lmsAssignmentDeletionSchedulerService) {
         return Tasks.oneTime(LMS_ASSIGNMENT_DELETE_TASK)
             .onFailure(
-                new FailureHandler.MaxRetriesFailureHandler<>(
-                    maxRetries,
-                    new FailureHandler.ExponentialBackoffFailureHandler<>(Duration.ofMinutes(backoffMinutes), backoffRate),
-                    (executionComplete, executionOperations) -> {
+                FailureHandler.<LmsAssignmentDeletion>maxRetries(maxRetries)
+                    .withBackoff(Duration.ofMinutes(backoffMinutes), backoffRate)
+                    .thenRemove(executionComplete -> {
                         LmsAssignmentDeletion deletion = (LmsAssignmentDeletion) executionComplete.getExecution().taskInstance.getData();
 
                         log.error(
@@ -58,8 +57,7 @@ public class LmsAssignmentDeletionSchedulerRunner {
                             maxRetries,
                             executionComplete.getCause().orElse(null)
                         );
-                    }
-                )
+                    })
             )
             .onDeadExecutionRevive()
             .execute((instance, ctx) -> {

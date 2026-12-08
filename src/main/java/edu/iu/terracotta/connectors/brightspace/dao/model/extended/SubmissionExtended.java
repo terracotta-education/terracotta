@@ -41,7 +41,7 @@ public class SubmissionExtended extends LmsSubmission {
 
     @Override
     public Object getUser() {
-        return (User) submission.getUser();
+        return submission.getUser();
     }
 
     @Override

@@ -180,7 +180,7 @@ public class AssignmentExtendedImpl extends BaseImpl<AssignmentExtended, Assignm
     }
 
     private Optional<AssignmentExtended> parseResponseObjectOptional(Response response) {
-        AssignmentExtended assignmentExtended = (AssignmentExtended) responseParser.parseToObject(
+        AssignmentExtended assignmentExtended = responseParser.parseToObject(
             objectType(),
             response
         ).get();
