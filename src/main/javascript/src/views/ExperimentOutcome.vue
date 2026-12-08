@@ -111,7 +111,9 @@ onBeforeRouteUpdate(async to => {
 
 <style lang="scss" scoped>
 .experiment-outcome {
-  min-height: 100vh;
+  // no min-height: 100vh. Embedded in the LMS, App.vue sizes the iframe to the page's height,
+  // so a full viewport floor kept the iframe from ever shrinking back to a short page and
+  // left blank space below the table (see .app--embedded in styles/_global.scss)
   display: flex;
   flex-direction: column;
 
