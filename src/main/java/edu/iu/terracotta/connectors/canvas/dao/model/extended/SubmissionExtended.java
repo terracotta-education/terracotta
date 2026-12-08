@@ -120,7 +120,7 @@ public class SubmissionExtended extends LmsSubmission {
             return null;
         }
 
-        return (User) submission.getUser();
+        return submission.getUser();
     }
 
     @Override

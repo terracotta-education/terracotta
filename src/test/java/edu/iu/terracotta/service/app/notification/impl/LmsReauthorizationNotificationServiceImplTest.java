@@ -103,7 +103,7 @@ public class LmsReauthorizationNotificationServiceImplTest {
     // a send that failed (e.g. no email address) doesn't start the quiet period
     @Test
     public void testNotifyReauthorizationNeededRetriesWhenTheLastSendFailed() {
-        when(notificationEmailSender.sendHtmlLater(any(), anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(false), CompletableFuture.completedFuture(true));
+        when(notificationEmailSender.sendHtmlLater(any(), anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(false)).thenReturn(CompletableFuture.completedFuture(true));
 
         service.notifyReauthorizationNeeded(instructor, "a");
         service.notifyReauthorizationNeeded(instructor, "b");

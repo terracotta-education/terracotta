@@ -10,7 +10,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @SuppressWarnings("PMD.LambdaCanBeMethodReference")
-public class GetSubmissionsOptionsExtended extends GetSubmissionsOptions {
+public final class GetSubmissionsOptionsExtended extends GetSubmissionsOptions {
 
     private List<String> assignmentIds;
 

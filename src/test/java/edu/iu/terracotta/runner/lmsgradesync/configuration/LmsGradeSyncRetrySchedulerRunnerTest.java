@@ -104,7 +104,7 @@ class LmsGradeSyncRetrySchedulerRunnerTest {
             task.getFailureHandler().onFailure(complete, operations);
 
             verify(operations).reschedule(complete, done.plus(Duration.ofMinutes(failuresAndMinutes[1])));
-            verify(operations, never()).stop();
+            verify(operations, never()).remove();
         }
     }
 
@@ -117,7 +117,7 @@ class LmsGradeSyncRetrySchedulerRunnerTest {
 
         task.getFailureHandler().onFailure(complete, operations);
 
-        verify(operations).stop();
+        verify(operations).remove();
         verify(operations, never()).reschedule(any(), any());
     }
 

@@ -43,6 +43,6 @@ public class Submission extends BaseBrightspaceModel implements Serializable {
     private Boolean assigmentVisible;
     private Boolean excused;
     private String workflowState;
-    private List<Submission> submissionHistory;
+    @SuppressWarnings("serial") private List<Submission> submissionHistory;
 
 }

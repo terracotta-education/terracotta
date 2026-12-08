@@ -17,7 +17,7 @@ public class RefreshableCanvasOauthToken implements OauthToken {
 
     private static final long serialVersionUID = 1L;
 
-    private final AccessTokenSupplier accessTokenSupplier;
+    private final transient AccessTokenSupplier accessTokenSupplier;
     private String accessToken;
 
     public RefreshableCanvasOauthToken(AccessTokenSupplier accessTokenSupplier, String accessToken) {

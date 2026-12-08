@@ -13,7 +13,7 @@ public class BrightspaceException extends RuntimeException {
 
     private final String brightspaceErrorMessage;
     private final String requestUrl;
-    private final Object error;
+    private final transient Object error;
 
     public BrightspaceException() {
         brightspaceErrorMessage = null;

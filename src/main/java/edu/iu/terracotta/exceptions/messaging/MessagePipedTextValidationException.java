@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class MessagePipedTextValidationException extends Exception {
+    private static final long serialVersionUID = 1L;
 
     public MessagePipedTextValidationException(List<String> messages) {
         super(messages.stream().collect(Collectors.joining("::")));

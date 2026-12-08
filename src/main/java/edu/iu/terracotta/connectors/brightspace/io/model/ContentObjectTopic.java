@@ -19,6 +19,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ContentObjectTopic extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {
@@ -74,7 +75,7 @@ public class ContentObjectTopic extends BaseBrightspaceModel implements Serializ
     @JsonProperty("ActivityType") private Integer activityType;
     @JsonProperty("GradeItemId") private Long gradeItemId;
     @JsonProperty("LastModifiedDate") private String lastModifiedDate;
-    @JsonProperty("AssociatedGradeItemIds") private List<Long> associatedGradeItemIds;
+    @SuppressWarnings("serial") @JsonProperty("AssociatedGradeItemIds") private List<Long> associatedGradeItemIds;
 
     @Builder.Default
     @JsonProperty("Type")
