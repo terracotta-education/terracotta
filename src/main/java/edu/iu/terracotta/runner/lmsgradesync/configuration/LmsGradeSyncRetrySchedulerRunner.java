@@ -46,10 +46,9 @@ public class LmsGradeSyncRetrySchedulerRunner {
     Task<LmsGradeSyncRetry> lmsGradeSyncRetryTask(@Lazy LmsGradeSyncRetrySchedulerService lmsGradeSyncRetrySchedulerService) {
         return Tasks.oneTime(LMS_GRADE_SYNC_RETRY_TASK)
             .onFailure(
-                new FailureHandler.MaxRetriesFailureHandler<>(
-                    maxRetries,
-                    new FailureHandler.ExponentialBackoffFailureHandler<>(Duration.ofMinutes(backoffMinutes), backoffRate),
-                    (executionComplete, executionOperations) -> {
+                FailureHandler.<LmsGradeSyncRetry>maxRetries(maxRetries)
+                    .withBackoff(Duration.ofMinutes(backoffMinutes), backoffRate)
+                    .thenRemove(executionComplete -> {
                         LmsGradeSyncRetry retry = (LmsGradeSyncRetry) executionComplete.getExecution().taskInstance.getData();
 
                         log.error(
@@ -58,8 +57,7 @@ public class LmsGradeSyncRetrySchedulerRunner {
                             maxRetries,
                             executionComplete.getCause().orElse(null)
                         );
-                    }
-                )
+                    })
             )
             .onDeadExecutionRevive()
             .execute((instance, ctx) -> {

@@ -15,11 +15,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 @Getter
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class JwtAuthenticationToken extends AbstractAuthenticationToken {
+public final class JwtAuthenticationToken extends AbstractAuthenticationToken {
+    private static final long serialVersionUID = 1L;
 
     private String token;
     private String principal;
-    private Claims claims;
+    private transient Claims claims;
 
     public JwtAuthenticationToken(String token) {
         super(List.of());

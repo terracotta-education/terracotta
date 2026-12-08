@@ -173,6 +173,7 @@ public class ExperimentImportAsyncServiceImpl implements ExperimentImportAsyncSe
     }
 
     private static class ImportRolledBackException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
 
         ImportRolledBackException(ExperimentImportException cause) {
             super(cause);

@@ -679,13 +679,6 @@ public class CanvasApiJwtServiceImpl implements ApiJwtService {
     }
 
     /**
-     * Resolves the "experiment" launch URL query parameter to a uuid, accepting both formats
-     * permanently: a uuid (the current and only format for newly-written launch URLs) or a
-     * legacy numeric experiment ID (already persisted, forever, in existing LMS courses' launch
-     * URLs from before this migration). Existing LMS-stored launch URLs must keep working
-     * indefinitely, so this dual-format resolution can never be removed.
-     */
-    /**
      * The Canvas assignment the launch came from, or "" when it didn't come from one (e.g. the
      * course navigation link). Canvas leaves $Canvas.assignment.id unreplaced outside an
      * assignment, and that literal mustn't look like an assignment to the frontend.
@@ -696,6 +689,13 @@ public class CanvasApiJwtServiceImpl implements ApiJwtService {
         return StringUtils.isNumeric(canvasAssignmentId) ? canvasAssignmentId : "";
     }
 
+    /**
+     * Resolves the "experiment" launch URL query parameter to a uuid, accepting both formats
+     * permanently: a uuid (the current and only format for newly-written launch URLs) or a
+     * legacy numeric experiment ID (already persisted, forever, in existing LMS courses' launch
+     * URLs from before this migration). Existing LMS-stored launch URLs must keep working
+     * indefinitely, so this dual-format resolution can never be removed.
+     */
     private UUID resolveExperimentUuid(String experimentIdText) {
         if (StringUtils.isBlank(experimentIdText)) {
             return null;

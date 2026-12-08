@@ -19,6 +19,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Assessment extends BaseBrightspaceModel implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     /*
      {
@@ -31,6 +32,6 @@ public class Assessment extends BaseBrightspaceModel implements Serializable {
      */
 
     @JsonProperty("ScoreDenominator") private Float scoreDenominator;
-    @JsonProperty("Rubrics") private List<Object> rubrics;
+    @SuppressWarnings("serial") @JsonProperty("Rubrics") private List<Object> rubrics;
 
 }
