@@ -569,7 +569,7 @@ describe("SelectionMethod", () => {
       await flushPromisesAndTicks(wrapper);
 
       expect(document.body.querySelector(".tool-tip-content .tool-tip-content-body").textContent)
-        .toContain("are already participating in it");
+        .toContain("are already participating in it, so they can no longer be asked to consent.");
       expect(panels[2].classes()).not.toContain("panel-locked");
       expect(panels[2].findComponent({ name: "VBtn" }).props("disabled")).toBe(false);
     });
