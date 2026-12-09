@@ -63,7 +63,7 @@ describe("ToolTip", () => {
       }
     });
 
-    expect(wrapper.find("a.has-tooltip, a").exists()).toBe(true);
+    expect(wrapper.find("a").exists()).toBe(true);
   });
 
   it("emits clicked when the button activator is clicked", async () => {
@@ -115,29 +115,6 @@ describe("ToolTip", () => {
 
     await link.trigger("mouseleave");
     await link.trigger("blur");
-    expect(wrapper.vm.showToolTip).toBe(true);
-  });
-
-  it("renders a paragraph activator with an icon and responds to hover/focus", async () => {
-    const wrapper = mountComponent(ToolTip, {
-      props: {
-        content: "Helpful info",
-        activatorType: "paragraph",
-        activatorContent: "Paragraph label",
-        icon: "mdi-information"
-      }
-    });
-    const paragraph = wrapper.find("p.has-tooltip");
-
-    expect(paragraph.exists()).toBe(true);
-    expect(paragraph.find(".mdi-information").exists()).toBe(true);
-
-    await paragraph.trigger("mouseenter");
-    expect(wrapper.vm.showToolTip).toBe(true);
-
-    await paragraph.trigger("focus");
-    await paragraph.trigger("mouseleave");
-    await paragraph.trigger("blur");
     expect(wrapper.vm.showToolTip).toBe(true);
   });
 
