@@ -67,27 +67,6 @@
       </v-icon>
       {{ activatorContent }}
     </a>
-    <p
-      v-else-if="isParagraph"
-      v-bind="props"
-      @mouseenter="onActivatorEnter"
-      @focus="onActivatorEnter"
-      @mouseleave="onActivatorLeave(1000)"
-      @blur="onActivatorLeave(0)"
-      :aria-label="ariaLabel"
-      :class="activatorClass"
-      class="has-tooltip"
-      tabindex="0"
-    >
-      <v-icon
-        v-if="showIcon"
-        :alt="iconLabel"
-        :color="iconColor"
-      >
-        {{ icon }}
-      </v-icon>
-      {{ activatorContent }}
-    </p>
     <v-icon
       v-else-if="isIcon"
       v-bind="props"
@@ -204,7 +183,6 @@ const size = computed(() => props.size);
 
 const isButton = computed(() => props.activatorType === "button");
 const isLink = computed(() => props.activatorType === "link");
-const isParagraph = computed(() => props.activatorType === "paragraph");
 const isIcon = computed(() => props.activatorType === "icon");
 
 const isContained = computed(() => props.contained);
@@ -309,14 +287,5 @@ onBeforeUnmount(() => {
       color: #afdcff;
     }
   }
-}
-</style>
-
-<style lang="scss" scoped>
-/* Scoped — activator element lives inside the component DOM */
-.has-tooltip {
-  text-decoration-style: dashed;
-  text-decoration-line: underline;
-  color: map.get($blue, "base");
 }
 </style>

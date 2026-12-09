@@ -79,6 +79,7 @@ public class CanvasLtiController {
         }
 
         try {
+            // deepcode ignore Ssrf: openid_configuration comes from the request by design of LTI Dynamic Registration; the service only fetches it after OutboundUrlService.validatePublicUrl
             PlatformDeployment platformDeployment = canvasDynamicRegistrationService.register(openidConfiguration, registrationToken);
             model.addAttribute("registered", true);
             // an address no approved account has: registered, but launches wait for approval

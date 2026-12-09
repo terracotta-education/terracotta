@@ -730,6 +730,18 @@ public class FileStorageServiceImplTest extends BaseTest {
         verify(consentDocumentRepository, never()).findByExperiment_ExperimentId(anyLong());
     }
 
+    // the name comes from the experiment's title: one that would climb out of the export directory is refused
+    @Test
+    public void testCreateExperimentExportFileRefusesAPathOutsideTheExportDirectory() {
+        ExperimentExport experimentExport = ExperimentExport.builder().id("10").participationType(ParticipationTypes.AUTO).build();
+        Export export = Export.builder().experiment(experimentExport).build();
+
+        assertThrows(IOException.class, () -> fileStorageService.createExperimentExportFile(ExportDto.builder().build(), export, "../../../../../escaped", 10L));
+        assertThrows(IOException.class, () -> fileStorageService.createExperimentExportFile(ExportDto.builder().build(), export, "nested/name", 10L));
+        assertFalse(Files.exists(experimentExportRoot.resolve("escaped")));
+        assertFalse(Files.exists(experimentExportRoot.getParent().resolve("escaped")));
+    }
+
     @Test
     public void testCreateExperimentExportFileNonConsentTypeSkipsConsentDocument() throws IOException {
         ExperimentExport experimentExport = ExperimentExport.builder().id("9").participationType(ParticipationTypes.AUTO).build();
