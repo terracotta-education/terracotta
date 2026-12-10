@@ -1,7 +1,6 @@
 package edu.iu.terracotta.dao.entity;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Timestamp;
@@ -99,17 +98,13 @@ public class ExperimentTest {
         assertFalse(experiment.isSingleCondition());
     }
 
-    /**
-     * Documents current behavior: {@code isSingleCondition()} calls {@code conditions.size()}
-     * with no null-check, so a never-set (null) conditions list throws an NPE rather than
-     * returning false. This is not being treated as a bug to fix here, just documented.
-     */
+    // a new experiment's conditions start empty rather than null, so this no longer throws
     @Test
-    public void testIsSingleConditionThrowsNpeWhenConditionsNull() {
+    public void testIsSingleConditionFalseWhenConditionsNeverSet() {
         Experiment experiment = Experiment.builder()
             .build();
 
-        assertThrows(NullPointerException.class, experiment::isSingleCondition);
+        assertFalse(experiment.isSingleCondition());
     }
 
 }

@@ -37,6 +37,70 @@ use a properties/YAML file external to the jar to avoid storing sensitive values
 ```--spring.config.location=/home/yourhomefolder/application-local.properties```
 
 
+Adding Terracotta to Canvas
+---------
+
+A Canvas admin can add Terracotta in two ways, both built from Terracotta's own address
+(`application.url`), name (`application.name`) and description (`application.description`):
+
+- **1.3 JSON URL** (or **1.3 by Paste JSON Code**): create an LTI developer key and give Canvas
+  `https://YOUR_TERRACOTTA_HOST/lti/canvas/config.json`, or paste what that address shows. As today, an
+  admin then adds the platform deployment in Terracotta.
+- **1.3 Dynamic Registration**: give Canvas `https://YOUR_TERRACOTTA_HOST/lti/canvas/registration`.
+  Terracotta registers itself and saves the platform deployment. Its launches work right away when
+  the school has an `APPROVED` account in `lms_approved_account`. A school with no account is kept
+  but waits: Terracotta adds a `PENDING` account for it, and refuses its launches until the account
+  is `APPROVED`. A `REJECTED` or `REVOKED` account can't register.
+
+  Every Canvas cloud school registers through `canvas.instructure.com`, so the school is identified
+  by what Canvas cloud's configuration says about it: its account ID (`account_lti_guid`, kept as
+  `platform_guid`), then its address (`account_domain`), and its name for a new account. A
+  self-hosted Canvas is only ever identified by its own address.
+
+Both are off unless `application.yml` turns them on with `lti13.json.enabled` and
+`lti13.dynamicRegistration.enabled`. While one is off, its address says the feature is disabled
+and gives `info@terracotta.education` to contact.
+
+Either way, Terracotta's access to the Canvas API (a separate Canvas API developer key) is still set
+up by hand.
+
+Terracotta's link in a course's navigation is shown only to teachers, TAs, designers and admins.
+Students open their Terracotta assignments from Assignments and Modules, so they don't need it.
+Hiding the link in a course's navigation settings would hide it from instructors too. A developer key
+made before this was added shows the link to students as well. To change that, add
+`"visibility": "admins"` to the key's `course_navigation` placement, or register it again.
+
+### Approved LMS accounts
+
+An account lists every address its LMS is reached at (`lms_approved_account_host`), so a school's own
+domain and its `instructure.com` one both work. Manage accounts through the admin API, with the
+`terracotta.admin` login:
+
+- `GET /config/lms-approved-accounts` lists them, waiting ones included.
+- `POST /config/lms-approved-accounts` adds one:
+
+    ```
+    { "name": "Indiana University", "lmsConnector": "CANVAS", "status": "APPROVED", "hosts": ["iu.instructure.com", "canvas.iu.edu"] }
+    ```
+
+- `PUT /config/lms-approved-accounts/{uuid}` changes one, given its `name` and `status`. Leave out
+  `hosts` to keep the ones it has.
+
+An account's `status` is one of:
+
+| Status | Launches | Can register |
+|---|---|---|
+| `PENDING` | No | Yes, and stays pending |
+| `APPROVED` | Yes | Yes |
+| `REJECTED` | No | No |
+| `REVOKED` | No | No |
+
+`status_updated_by` and `status_updated_at` record who last changed it, and when.
+
+An account found by address gets its `platform_guid` the first time it registers, so it's found by
+that ID from then on, whatever its address becomes. Platform deployments set up by hand have no
+account, and launch as before.
+
 Creating the database
 ---------
 Connect to your mysql server and use your values on xxDATABASENAMExxx, xxxuserNamexxx, xxxPasswordxxx Set the right

@@ -9,7 +9,9 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
@@ -27,6 +29,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -92,14 +96,23 @@ public class PlatformDeployment extends UuidAwareEntity {
     @Column(nullable = false)
     private LmsConnector lmsConnector;
 
+    // set for a deployment created by a self-service registration (e.g. Canvas Dynamic
+    // Registration): its launches are refused while the account isn't approved. Null for one set
+    // up by hand
+    @ManyToOne
+    @JoinColumn(name = "lms_approved_account_id")
+    private LmsApprovedAccount lmsApprovedAccount;
+
+    @Builder.Default
     @OneToMany(
         mappedBy = "platformDeployment",
         fetch = FetchType.LAZY
     )
-    private Set<ToolDeployment> toolDeployments;
+    private Set<ToolDeployment> toolDeployments = new HashSet<>();
 
+    @Builder.Default
     @ManyToMany(mappedBy = "platformDeployments")
-    private List<Feature> features;
+    private List<Feature> features = new ArrayList<>();
 
     public String getLocalUrl() {
         if (StringUtils.isBlank(localUrl)) {

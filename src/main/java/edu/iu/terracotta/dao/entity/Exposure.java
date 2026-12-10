@@ -20,6 +20,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -38,8 +39,9 @@ public class Exposure extends UuidAwareEntity {
 
     private String title;
 
+    @Builder.Default
     @OneToMany(mappedBy = "exposure")
-    private List<Outcome> outcomes;
+    private List<Outcome> outcomes = new ArrayList<>();
 
     @ManyToOne(optional = false)
     @OnDelete(action = OnDeleteAction.CASCADE)

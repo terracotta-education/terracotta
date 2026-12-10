@@ -17,6 +17,16 @@ ignore:
         reason: Not exploitable here, and the only fix is a milestone; it needs a SecurityManager, which Java 24 and later (Terracotta runs on 25) don't have.
         expires: 2027-05-30T00:00:00.000Z
         created: 2026-11-30T00:00:00.000Z
+  # no fixed version exists; Snyk lists every jjwt-impl from 0.12.0 on as affected. The memory
+  # exhaustion needs a compressed JWE that jjwt can decrypt, and Terracotta never decrypts one: every
+  # parser is parseSignedClaims with a key locator that only returns public keys (Terracotta's own,
+  # or a platform's from its JWKS), which can't decrypt RSA-OAEP, RSA1_5 or ECDH-ES. Look again when
+  # this expires or a fixed jjwt is out.
+  SNYK-JAVA-IOJSONWEBTOKEN-23387390:
+    - '*':
+        reason: Not exploitable here, and no fixed version exists; Terracotta only parses signed JWTs, with public keys that can't decrypt a JWE.
+        expires: 2027-06-09T00:00:00.000Z
+        created: 2026-12-09T00:00:00.000Z
 exclude:
   global:
     # Snyk Code: tests hold made-up credentials and temp file paths on purpose
