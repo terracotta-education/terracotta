@@ -64,6 +64,12 @@ and gives `info@terracotta.education` to contact.
 Either way, Terracotta's access to the Canvas API (a separate Canvas API developer key) is still set
 up by hand.
 
+Terracotta's link in a course's navigation is shown only to teachers, TAs, designers and admins.
+Students open their Terracotta assignments from Assignments and Modules, so they don't need it.
+Hiding the link in a course's navigation settings would hide it from instructors too. A developer key
+made before this was added shows the link to students as well. To change that, add
+`"visibility": "admins"` to the key's `course_navigation` placement, or register it again.
+
 ### Approved LMS accounts
 
 An account lists every address its LMS is reached at (`lms_approved_account_host`), so a school's own

@@ -23,6 +23,10 @@ public class CanvasToolConfigurationServiceImpl implements CanvasToolConfigurati
     public static final String CANVAS_PLATFORM = CanvasLtiStrings.PLATFORM;
     public static final String PLACEMENT = CanvasLtiStrings.PLACEMENT_COURSE_NAVIGATION;
     public static final String MESSAGE_TYPE = LtiStrings.LTI_MESSAGE_TYPE_RESOURCE_LINK;
+    // only instructors use the course navigation link. Students open their assignments from
+    // Assignments and Modules, and the link only told them to look there. Hiding it in a
+    // course's navigation settings hides it from instructors too, so the tool limits it instead
+    public static final String VISIBILITY = CanvasLtiStrings.VISIBILITY_ADMINS;
     // names, emails and the Canvas IDs below reach Terracotta at launch
     public static final String PRIVACY_LEVEL = CanvasLtiStrings.PRIVACY_LEVEL_PUBLIC;
 
@@ -76,6 +80,7 @@ public class CanvasToolConfigurationServiceImpl implements CanvasToolConfigurati
         placement.put("enabled", true);
         placement.put("placement", PLACEMENT);
         placement.put("message_type", MESSAGE_TYPE);
+        placement.put(CanvasLtiStrings.PLACEMENT_VISIBILITY, VISIBILITY);
 
         Map<String, Object> settings = new LinkedHashMap<>();
         settings.put("platform", CANVAS_PLATFORM);
@@ -106,6 +111,7 @@ public class CanvasToolConfigurationServiceImpl implements CanvasToolConfigurati
         message.put(LtiStrings.TOOL_MESSAGE_TARGET_LINK_URI, url(LAUNCH_PATH));
         message.put(LtiStrings.TOOL_MESSAGE_LABEL, title);
         message.put(LtiStrings.TOOL_MESSAGE_PLACEMENTS, List.of(PLACEMENT));
+        message.put(CanvasLtiStrings.VISIBILITY, VISIBILITY);
 
         Map<String, Object> toolConfiguration = new LinkedHashMap<>();
         toolConfiguration.put(LtiStrings.TOOL_CONFIGURATION_DOMAIN, URI.create(baseUrl()).getHost());
