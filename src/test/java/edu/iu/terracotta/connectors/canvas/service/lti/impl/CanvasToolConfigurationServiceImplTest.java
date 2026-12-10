@@ -18,7 +18,8 @@ public class CanvasToolConfigurationServiceImplTest {
 
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
-    // the developer key Terracotta QA runs on, from Canvas (nulls and empty values left out)
+    // the developer key Terracotta QA runs on, from Canvas (nulls and empty values left out), plus
+    // the course navigation placement's "visibility": "admins", which QA's key needs added by hand
     private static final String QA_DEVELOPER_KEY = """
         {
           "title": "Terracotta QA (DEV4)",
@@ -58,7 +59,8 @@ public class CanvasToolConfigurationServiceImplTest {
                   {
                     "enabled": true,
                     "placement": "course_navigation",
-                    "message_type": "LtiResourceLinkRequest"
+                    "message_type": "LtiResourceLinkRequest",
+                    "visibility": "admins"
                   }
                 ]
               }
@@ -121,6 +123,8 @@ public class CanvasToolConfigurationServiceImplTest {
         assertEquals("LtiResourceLinkRequest", toolConfiguration.path("messages").path(0).path("type").asString());
         assertEquals("course_navigation", toolConfiguration.path("messages").path(0).path("placements").path(0).asString());
         assertEquals("https://qa.terracotta.education/lti3", toolConfiguration.path("messages").path(0).path("target_link_uri").asString());
+        // the course navigation link is for instructors; students launch from their assignments
+        assertEquals("admins", toolConfiguration.path("messages").path(0).path("https://canvas.instructure.com/lti/visibility").asString());
         assertFalse(toolConfiguration.has("messages_supported"));
     }
 

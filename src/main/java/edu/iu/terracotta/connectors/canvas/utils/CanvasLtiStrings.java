@@ -16,6 +16,12 @@ public final class CanvasLtiStrings {
     public static final String PRODUCT_FAMILY_CODE = "canvas";
     public static final String PLATFORM = "canvas.instructure.com";
     public static final String PLACEMENT_COURSE_NAVIGATION = "course_navigation";
+    // who sees a placement's link: a developer key placement's "visibility" setting, or this
+    // property on a dynamic registration message. "admins" in a course means teachers, TAs,
+    // designers and account admins
+    public static final String PLACEMENT_VISIBILITY = "visibility";
+    public static final String VISIBILITY = "https://canvas.instructure.com/lti/visibility";
+    public static final String VISIBILITY_ADMINS = "admins";
     public static final String PRIVACY_LEVEL = "https://canvas.instructure.com/lti/privacy_level";
     public static final String PRIVACY_LEVEL_PUBLIC = "public";
     public static final String SCOPE_ACCOUNT_LOOKUP = "https://canvas.instructure.com/lti/account_lookup/scope/show";
