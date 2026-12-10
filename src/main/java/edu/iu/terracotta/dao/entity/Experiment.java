@@ -35,6 +35,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -80,19 +81,22 @@ public class Experiment extends UuidAwareEntity {
     private ConsentDocument consentDocument;
 
     // groups are paired with conditions and exposures by position, so keep them in creation order
+    @Builder.Default
     @OneToMany
     @JoinColumn(name = "experiment_experiment_id")
     @OrderBy("conditionId ASC")
-    private List<Condition> conditions;
+    private List<Condition> conditions = new ArrayList<>();
 
+    @Builder.Default
     @OneToMany
     @JoinColumn(name = "experiment_experiment_id")
     @OrderBy("exposureId ASC")
-    private List<Exposure> exposures;
+    private List<Exposure> exposures = new ArrayList<>();
 
+    @Builder.Default
     @OneToMany
     @JoinColumn(name = "experiment_experiment_id")
-    private List<Participant> participants;
+    private List<Participant> participants = new ArrayList<>();
 
     @ManyToOne(
         optional = false,

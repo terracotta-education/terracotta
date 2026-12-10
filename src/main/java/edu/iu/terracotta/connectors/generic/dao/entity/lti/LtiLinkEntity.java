@@ -23,6 +23,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import java.util.HashSet;
 import java.util.Set;
 
 @Entity
@@ -67,11 +68,12 @@ public class LtiLinkEntity extends UuidAwareEntity {
     )
     private LtiContextEntity context;
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "link",
         fetch = FetchType.LAZY
     )
-    private Set<LtiResultEntity> results;
+    private Set<LtiResultEntity> results = new HashSet<>();
 
     /**
      * @param linkKey the external id for this link
@@ -79,6 +81,9 @@ public class LtiLinkEntity extends UuidAwareEntity {
      * @param title   OPTIONAL title of this link (null for none)
      */
     public LtiLinkEntity(String linkKey, LtiContextEntity context, String title) {
+        // the no-args constructor sets the collections' @Builder.Default starting values
+        this();
+
         if (StringUtils.isBlank(linkKey)) {
             throw new AssertionError();
         }

@@ -23,6 +23,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -47,8 +48,9 @@ public class Outcome extends UuidAwareEntity {
     @Enumerated(EnumType.STRING)
     private LmsType lmsType;
 
+    @Builder.Default
     @OneToMany(mappedBy = "outcome")
-    private List<OutcomeScore> outcomeScores;
+    private List<OutcomeScore> outcomeScores = new ArrayList<>();
 
     @ManyToOne(optional = false)
     @OnDelete(action = OnDeleteAction.CASCADE)

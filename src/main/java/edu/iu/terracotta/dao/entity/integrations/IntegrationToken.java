@@ -2,6 +2,7 @@ package edu.iu.terracotta.dao.entity.integrations;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -64,8 +65,9 @@ public class IntegrationToken extends BaseUuidEntity {
     @JoinColumn(name = "submission_id")
     private Submission submission;
 
+    @Builder.Default
     @OneToMany(mappedBy = "integrationToken")
-    private List<IntegrationTokenLog> logs;
+    private List<IntegrationTokenLog> logs = new ArrayList<>();
 
     @Transient
     public boolean isExpired(long ttl) {

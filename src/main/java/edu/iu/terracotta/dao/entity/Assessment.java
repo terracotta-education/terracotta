@@ -2,6 +2,7 @@ package edu.iu.terracotta.dao.entity;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.Strings;
@@ -94,17 +95,19 @@ public class Assessment extends UuidAwareEntity {
     )
     private Treatment treatment;
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "assessment",
         orphanRemoval = true
     )
-    private List<Question> questions;
+    private List<Question> questions = new ArrayList<>();
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "assessment",
         orphanRemoval = true
     )
-    private List<Submission> submissions;
+    private List<Submission> submissions = new ArrayList<>();
 
     @Transient
     public Integration getIntegration() {
