@@ -1,5 +1,6 @@
 package edu.iu.terracotta.dao.entity.integrations;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -39,8 +40,9 @@ public class Integration extends BaseUuidEntity {
     @JoinColumn(name = "configuration_id")
     private IntegrationConfiguration configuration;
 
+    @Builder.Default
     @OneToMany(mappedBy = "integration")
-    private List<IntegrationToken> tokens;
+    private List<IntegrationToken> tokens = new ArrayList<>();
 
     @Transient
     public String getLaunchUrl() {

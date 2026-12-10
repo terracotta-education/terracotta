@@ -22,6 +22,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.annotations.OnDelete;
@@ -64,17 +65,19 @@ public class Submission extends UuidAwareEntity {
     )
     private Assessment assessment;
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "submission",
         orphanRemoval = true
     )
-    private List<QuestionSubmission> questionSubmissions;
+    private List<QuestionSubmission> questionSubmissions = new ArrayList<>();
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "submission",
         orphanRemoval = true
     )
-    private List<SubmissionComment> submissionComments;
+    private List<SubmissionComment> submissionComments = new ArrayList<>();
 
     @OneToOne(mappedBy = "submission", fetch = FetchType.LAZY)
     @OnDelete(action = OnDeleteAction.CASCADE)

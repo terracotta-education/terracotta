@@ -29,6 +29,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -101,14 +103,16 @@ public class PlatformDeployment extends UuidAwareEntity {
     @JoinColumn(name = "lms_approved_account_id")
     private LmsApprovedAccount lmsApprovedAccount;
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "platformDeployment",
         fetch = FetchType.LAZY
     )
-    private Set<ToolDeployment> toolDeployments;
+    private Set<ToolDeployment> toolDeployments = new HashSet<>();
 
+    @Builder.Default
     @ManyToMany(mappedBy = "platformDeployments")
-    private List<Feature> features;
+    private List<Feature> features = new ArrayList<>();
 
     public String getLocalUrl() {
         if (StringUtils.isBlank(localUrl)) {
