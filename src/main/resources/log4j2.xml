@@ -21,6 +21,12 @@
     <Loggers>
         <!-- enable http request logging -->
         <!-- <logger name="org.springframework.web.filter.CommonsRequestLoggingFilter" level="DEBUG"/> -->
+        <!-- the canvas-api library logs every 403 from Canvas as "Canvas has throttled this request",
+             even when Canvas refused it because the user isn't allowed to do it. Drop that line;
+             ForbiddenLoggingRestClient logs Canvas's actual reason instead -->
+        <Logger name="edu.ksu.canvas.net.SimpleRestClient" level="INFO">
+            <RegexFilter regex="Canvas has throttled this request\..*" onMatch="DENY" onMismatch="NEUTRAL"/>
+        </Logger>
         <Root level="INFO">
             <AppenderRef ref="Console"/>
             <AppenderRef ref="RollingFileAppender"/>
