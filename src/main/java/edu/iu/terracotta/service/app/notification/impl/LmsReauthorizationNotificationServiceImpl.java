@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.LtiUserEntity;
-import edu.iu.terracotta.connectors.generic.dao.model.enums.LmsConnector;
 import edu.iu.terracotta.service.app.notification.LmsReauthorizationNotificationService;
 import edu.iu.terracotta.service.app.notification.NotificationEmailSender;
 
@@ -67,7 +66,7 @@ public class LmsReauthorizationNotificationServiceImpl implements LmsReauthoriza
 
         // built here, in the caller's thread, then sent in the background: whoever hit the expired
         // token (often a student starting an assignment) doesn't wait on SES
-        String lms = lmsName(instructor);
+        String lms = NotificationEmailSender.lmsName(instructor);
         notificationEmailSender.sendHtmlLater(
                 instructor,
                 String.format(SUBJECT, lms),
@@ -79,16 +78,6 @@ public class LmsReauthorizationNotificationServiceImpl implements LmsReauthoriza
                     lastSentByUserId.remove(userId, now);
                 }
             });
-    }
-
-    private String lmsName(LtiUserEntity instructor) {
-        LmsConnector connector = instructor.getPlatformDeployment() != null ? instructor.getPlatformDeployment().getLmsConnector() : null;
-
-        if (connector == LmsConnector.CANVAS || connector == LmsConnector.BRIGHTSPACE) {
-            return connector.title();
-        }
-
-        return "LMS";
     }
 
 }

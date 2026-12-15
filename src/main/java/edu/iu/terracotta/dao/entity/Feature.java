@@ -1,5 +1,6 @@
 package edu.iu.terracotta.dao.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -41,10 +42,12 @@ public class Feature extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private FeatureType type;
 
+    @Builder.Default
     @ManyToMany(mappedBy = "features")
-    private List<ApiScope> scopes;
+    private List<ApiScope> scopes = new ArrayList<>();
 
+    @Builder.Default
     @ManyToMany
-    private List<PlatformDeployment> platformDeployments;
+    private List<PlatformDeployment> platformDeployments = new ArrayList<>();
 
 }

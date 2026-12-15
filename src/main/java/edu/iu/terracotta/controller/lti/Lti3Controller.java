@@ -1,13 +1,13 @@
 package edu.iu.terracotta.controller.lti;
 
+import edu.iu.terracotta.connectors.generic.dao.entity.lti.LmsApprovedAccount;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.LtiDeepLink;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.LtiLinkEntity;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.LtiUserEntity;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
+import edu.iu.terracotta.connectors.generic.dao.model.enums.LmsApprovedAccountStatus;
 import edu.iu.terracotta.connectors.generic.dao.model.enums.jwt.JwtClaim;
 import edu.iu.terracotta.connectors.generic.dao.repository.lti.LtiLinkRepository;
-import edu.iu.terracotta.connectors.canvas.service.lti.advantage.CanvasAdvantageNoticeService;
-import edu.iu.terracotta.connectors.generic.dao.model.enums.LmsConnector;
 import edu.iu.terracotta.connectors.generic.exceptions.ApiException;
 import edu.iu.terracotta.connectors.generic.exceptions.ConnectionException;
 import edu.iu.terracotta.connectors.generic.exceptions.LmsOAuthException;
@@ -15,9 +15,11 @@ import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorExcept
 import edu.iu.terracotta.connectors.generic.service.api.ApiJwtService;
 import edu.iu.terracotta.connectors.generic.service.lms.LmsOAuthService;
 import edu.iu.terracotta.connectors.generic.service.lms.LmsOAuthServiceManager;
+import edu.iu.terracotta.connectors.generic.service.lti.LmsApprovedAccountService;
 import edu.iu.terracotta.connectors.generic.service.lti.LtiDataService;
 import edu.iu.terracotta.connectors.generic.service.lti.LtiJwtService;
 import edu.iu.terracotta.connectors.generic.service.lti.advantage.AdvantageDeepLinkService;
+import edu.iu.terracotta.connectors.generic.service.lti.advantage.AdvantageNoticeService;
 import edu.iu.terracotta.dao.entity.ObsoleteAssignment;
 import edu.iu.terracotta.dao.exceptions.FeatureNotFoundException;
 import edu.iu.terracotta.exceptions.DataServiceException;
@@ -61,6 +63,8 @@ import java.util.List;
 @SuppressWarnings({"PMD.GuardLogStatement"})
 public class Lti3Controller {
 
+    public static final String LMS_ACCOUNT_UNAVAILABLE = "lmsAccountUnavailable";
+
     private final LtiLinkRepository ltiLinkRepository;
     private final ApiJwtService apiJwtService;
     private final AdvantageDeepLinkService advantageDeepLinkService;
@@ -68,14 +72,15 @@ public class Lti3Controller {
     private final LtiDataService ltiDataService;
     private final LtiJwtService ltiJwtService;
     private final LmsOAuthServiceManager lmsOAuthServiceManager;
-    private final CanvasAdvantageNoticeService canvasAdvantageNoticeService;
+    private final AdvantageNoticeService advantageNoticeService;
     private final ParticipantAsyncService participantAsyncService;
     private final ExperimentCopyCandidateService experimentCopyCandidateService;
+    private final LmsApprovedAccountService lmsApprovedAccountService;
 
     @RequestMapping({"", "/"})
     public String home(HttpServletRequest req, Principal principal, Model model) throws DataServiceException, ApiException, ConnectionException, LmsOAuthException, TerracottaConnectorException {
         // First we will get the state, validate it
-        String state = req.getParameter("state");
+        String state = req.getParameter(LtiStrings.OIDC_STATE);
         // We will use this link to find the content to display.
         String link = req.getParameter("link");
 
@@ -118,15 +123,21 @@ public class Lti3Controller {
                 return TextConstants.LTI3ERROR;
             }
 
-            // best-effort, fire-and-forget: registers this tool as an LTI Platform Notification
-            // Service course-copy handler with Canvas, if not already done for this deployment -
-            // see CanvasAdvantageNoticeServiceImpl and NoticeController. A no-op after the first
-            // successful launch for a given deployment (see ToolDeployment.noticeHandlerRegistered),
-            // and never blocks or fails the launch itself either way.
-            if (LmsConnector.CANVAS == lti3Request.getToolDeployment().getPlatformDeployment().getLmsConnector()) {
-                // deepcode ignore Ssrf: the notice handler URL is built from the base URL of the stored PlatformDeployment and a numeric ID from the verified LTI launch JWT
-                canvasAdvantageNoticeService.ensureNoticeHandlerRegistered(lti3Request.getToolDeployment());
+            // a deployment from a self-service registration launches only once its account is approved
+            if (!lmsApprovedAccountService.allowsLaunch(lti3Request.getToolDeployment().getPlatformDeployment())) {
+                LmsApprovedAccount account = lti3Request.getToolDeployment().getPlatformDeployment().getLmsApprovedAccount();
+                model.addAttribute("pending", account != null && account.getStatus() == LmsApprovedAccountStatus.PENDING);
+
+                return LMS_ACCOUNT_UNAVAILABLE;
             }
+
+            // best-effort, fire-and-forget: registers this tool as an LTI Platform Notification
+            // Service course-copy handler with the LMS, where its connector supports it and it
+            // isn't done yet for this deployment - see AdvantageNoticeService and NoticeController.
+            // A no-op after the first successful launch for a given deployment (see
+            // ToolDeployment.noticeHandlerRegistered), and never blocks or fails the launch itself.
+            // deepcode ignore Ssrf: the notice handler URL is built from the base URL of the stored PlatformDeployment and a numeric ID from the verified LTI launch JWT
+            advantageNoticeService.ensureNoticeHandlerRegistered(lti3Request.getToolDeployment());
 
             // best-effort, fire-and-forget: keeps the participant roster reasonably fresh on an
             // instructor's launch (throttled internally - see

@@ -273,4 +273,16 @@ class ExperimentExportServiceImplTest extends BaseTest {
         assertTrue(predicate.test("bb"));
     }
 
+
+    // the title becomes the export's directory and file name, so it's kept to one path segment
+    // whatever the LMS's sanitize leaves (Canvas's leaves it as is)
+    @Test
+    public void testExportFileNameSegment() {
+        assertEquals("My_Experiment-2", ExperimentExportServiceImpl.exportFileNameSegment("My_Experiment-2"));
+        assertEquals("______etc_passwd", ExperimentExportServiceImpl.exportFileNameSegment("../../etc/passwd"));
+        assertEquals("a_b_c_d", ExperimentExportServiceImpl.exportFileNameSegment("a\\b:c.d"));
+        assertEquals("Expérience_1", ExperimentExportServiceImpl.exportFileNameSegment("Expérience 1"));
+        assertEquals("experiment", ExperimentExportServiceImpl.exportFileNameSegment(null));
+        assertEquals("experiment", ExperimentExportServiceImpl.exportFileNameSegment(""));
+    }
 }

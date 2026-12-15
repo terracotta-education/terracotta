@@ -785,7 +785,15 @@ public class FileStorageServiceImpl implements FileStorageService {
     public void createExperimentExportFile(ExportDto transferExportDto, Export export, String filename, long experimentId) throws IOException {
         // create a directory for the export files
         String path = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy/MM/dd/HH"));
-        Path parentPath = Files.createDirectories(Paths.get(String.format("%s/%s/%s", experimentExportLocalPathRoot, path, filename)));
+        Path exportRoot = Paths.get(experimentExportLocalPathRoot).toAbsolutePath().normalize();
+        Path exportDirectory = exportRoot.resolve(path).resolve(filename).normalize();
+
+        // the name comes from the experiment's title: never let it reach outside the export directory
+        if (!exportDirectory.startsWith(exportRoot) || exportDirectory.getNameCount() != exportRoot.getNameCount() + 5) {
+            throw new IOException(String.format("Refused to create experiment ID: [%s] export outside the export directory", experimentId));
+        }
+
+        Path parentPath = Files.createDirectories(exportDirectory);
         // create the json file
         File jsonFile = new File(parentPath.toString(), ExperimentImport.JSON_FILE_NAME);
         JsonMapper.builder()

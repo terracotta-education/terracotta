@@ -79,7 +79,7 @@ public class DistributeController {
         Experiment experiment = apijwtService.experimentAllowed(securedInfo, id);
 
         try {
-            // deepcode ignore PT: the export directory name is the experiment title with path separators replaced by LmsUtils.sanitize, under a fixed prefix
+            // deepcode ignore PT: the export directory name is the experiment title reduced to one path segment (ExperimentExportServiceImpl.exportFileNameSegment), and FileStorageServiceImpl refuses any directory outside the export root
             ExportDto transferExportDto = exportService.export(experiment);
 
             if (transferExportDto.getFile() == null) {
@@ -92,6 +92,7 @@ public class DistributeController {
                 .contentType(MediaType.parseMediaType(transferExportDto.getMimeType()))
                 .contentLength(transferExportDto.getFile().length())
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(transferExportDto.getFilename(), StandardCharsets.UTF_8).build().toString())
+                // deepcode ignore PT: the export file the service just created, under the export root (see above)
                 .body(new InputStreamResource(new FileInputStream(transferExportDto.getFile())));
         } catch (ExperimentExportException | FileNotFoundException e) {
             return new ResponseEntity(HttpStatus.INTERNAL_SERVER_ERROR);

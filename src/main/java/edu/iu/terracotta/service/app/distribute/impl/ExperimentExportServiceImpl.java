@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.BooleanUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Service;
 
@@ -379,10 +380,18 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .build();
     }
 
+    // the title becomes a directory and file name: keep letters, digits, underscores and hyphens
+    // only, so it's one path segment whatever the LMS's own sanitize leaves (Canvas's leaves it as is)
+    static String exportFileNameSegment(String title) {
+        String segment = Objects.toString(title, "").replaceAll("[^\\p{L}\\p{N}_-]", "_");
+
+        return StringUtils.isBlank(segment) ? "experiment" : segment;
+    }
+
     private ExportDto createExportFile(Export export, Experiment experiment) throws ExperimentExportException {
         try {
             String experimentTitle = Strings.CS.replace(experiment.getTitle(), " ", "_");
-            experimentTitle = lmsUtils.sanitize(experimentTitle);
+            experimentTitle = exportFileNameSegment(lmsUtils.sanitize(experimentTitle));
 
             // the trailing UUID segment guarantees a unique filename/directory even when the
             // same experiment is exported more than once within the same minute (e.g. a
@@ -401,6 +410,7 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             ExportDto transferExportDto = ExportDto.builder()
                 .filename(String.format("%s.zip", exportFilename))
                 .build();
+            // deepcode ignore PT: exportFilename is one path segment (exportFileNameSegment), and createExperimentExportFile refuses any directory outside the export root
             fileStorageService.createExperimentExportFile(transferExportDto, export, exportFilename, experiment.getExperimentId());
 
             return transferExportDto;
