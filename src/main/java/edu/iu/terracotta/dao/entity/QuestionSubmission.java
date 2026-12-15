@@ -14,6 +14,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -37,14 +38,16 @@ public class QuestionSubmission extends UuidAwareEntity {
     private Float calculatedPoints;
     private Float alteredGrade;
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "questionSubmission",
         orphanRemoval = true
     )
-    private List<QuestionSubmissionComment> questionSubmissionComments;
+    private List<QuestionSubmissionComment> questionSubmissionComments = new ArrayList<>();
 
+    @Builder.Default
     @OneToMany(mappedBy = "questionSubmission")
-    private List<AnswerMcSubmissionOption> answerMcSubmissionOptions;
+    private List<AnswerMcSubmissionOption> answerMcSubmissionOptions = new ArrayList<>();
 
     @ManyToOne(optional = false)
     @JoinColumn(

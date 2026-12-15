@@ -34,6 +34,7 @@ import jakarta.persistence.UniqueConstraint;
 
 import java.sql.Timestamp;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Set;
 
 @Entity
@@ -105,11 +106,12 @@ public class LtiUserEntity extends UuidAwareEntity implements HashedEmail {
     @Column private Short subscribe;
     @Column private Timestamp loginAt;
 
+    @Builder.Default
     @OneToMany(
         mappedBy = "user",
         fetch = FetchType.LAZY
     )
-    private Set<LtiResultEntity> results;
+    private Set<LtiResultEntity> results = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
@@ -123,6 +125,9 @@ public class LtiUserEntity extends UuidAwareEntity implements HashedEmail {
      * @param loginAt date of user login
      */
     public LtiUserEntity(String userKey, Date loginAt, PlatformDeployment platformDeployment1) {
+        // the no-args constructor sets the collections' @Builder.Default starting values
+        this();
+
         if (StringUtils.isBlank(userKey)) {
             throw new AssertionError();
         }

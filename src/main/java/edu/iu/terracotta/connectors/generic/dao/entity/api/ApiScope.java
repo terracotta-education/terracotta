@@ -1,6 +1,7 @@
 
 package edu.iu.terracotta.connectors.generic.dao.entity.api;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -48,7 +49,8 @@ public class ApiScope {
     @Enumerated(EnumType.STRING)
     private LmsConnector lmsConnector;
 
+    @Builder.Default
     @ManyToMany
-    private List<Feature> features;
+    private List<Feature> features = new ArrayList<>();
 
 }
