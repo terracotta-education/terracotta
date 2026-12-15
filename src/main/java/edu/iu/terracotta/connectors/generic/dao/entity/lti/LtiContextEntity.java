@@ -25,6 +25,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Set;
 
 @Entity
@@ -88,13 +89,18 @@ public class LtiContextEntity extends UuidAwareEntity {
     )
     private ToolDeployment toolDeployment;
 
+    @Builder.Default
     @OneToMany(mappedBy = "context")
-    private Set<LtiLinkEntity> links;
+    private Set<LtiLinkEntity> links = new HashSet<>();
 
+    @Builder.Default
     @OneToMany(mappedBy = "context")
-    private Set<LtiMembershipEntity> memberships;
+    private Set<LtiMembershipEntity> memberships = new HashSet<>();
 
     public LtiContextEntity(String contextKey, ToolDeployment toolDeployment, String title, String json) {
+        // the no-args constructor sets the collections' @Builder.Default starting values
+        this();
+
         if (!StringUtils.isNotBlank(contextKey)) {
             throw new AssertionError();
         }
@@ -110,6 +116,9 @@ public class LtiContextEntity extends UuidAwareEntity {
     }
 
     public LtiContextEntity(String contextKey, ToolDeployment toolDeployment, String title, String contextMembershipsUrl, String lineitems, String json) {
+        // the no-args constructor sets the collections' @Builder.Default starting values
+        this();
+
         if (!StringUtils.isNotBlank(contextKey)) {
             throw new AssertionError();
         }
