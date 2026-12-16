@@ -267,10 +267,16 @@ public class AssignmentServiceImplTest extends BaseTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 
-        AssignmentDto newAssignmentDto = assignmentService.moveAssignment(2l, assignmentDto, 1L, 2l, securedInfo);
+        try {
+            AssignmentDto newAssignmentDto = assignmentService.moveAssignment(2l, assignmentDto, 1L, 2l, securedInfo);
 
-        assertNotNull(newAssignmentDto);
-        verify(assignmentRepository).save(any(Assignment.class));
+            assertNotNull(newAssignmentDto);
+            verify(assignmentRepository).save(any(Assignment.class));
+        } finally {
+            // the request is bound to this thread: left in place, every later test on it would run
+            // as though inside this request (and share anything cached on it)
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     @Test

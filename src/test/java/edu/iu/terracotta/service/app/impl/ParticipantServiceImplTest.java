@@ -82,6 +82,7 @@ import edu.iu.terracotta.service.app.ParticipantRosterWriteService;
 import edu.iu.terracotta.service.app.async.LmsUserBatchAsyncService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
 
 @SuppressWarnings("unchecked")
 public class ParticipantServiceImplTest extends BaseTest {
@@ -113,6 +114,9 @@ public class ParticipantServiceImplTest extends BaseTest {
 
     @BeforeEach
     public void beforeEach() {
+        // calculatedPublishedAssignmentIds caches on the current request: start each test outside
+        // one, whatever an earlier test on this thread left bound
+        RequestContextHolder.resetRequestAttributes();
         MockitoAnnotations.openMocks(this);
 
         setup();
@@ -1630,7 +1634,7 @@ public class ParticipantServiceImplTest extends BaseTest {
             participantService.calculatedPublishedAssignmentIds(2L, securedInfo, ltiUserEntity);
             verify(apiClient, times(2)).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
         } finally {
-            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+            RequestContextHolder.resetRequestAttributes();
         }
     }
 
