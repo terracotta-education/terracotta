@@ -98,7 +98,6 @@ import edu.ksu.canvas.interfaces.TabReader;
 import edu.ksu.canvas.interfaces.TabWriter;
 import edu.ksu.canvas.interfaces.UserReader;
 import edu.ksu.canvas.interfaces.UserWriter;
-import edu.ksu.canvas.net.RefreshingRestClient;
 import edu.ksu.canvas.net.RestClient;
 import edu.ksu.canvas.oauth.OauthToken;
 import java.lang.reflect.Constructor;
@@ -147,7 +146,7 @@ public class CanvasApiFactoryExtended {
     }
 
     public <T extends CanvasReader> T getReader(Class<T> type, OauthToken oauthToken, Integer paginationPageSize) {
-        RestClient restClient = new RefreshingRestClient();
+        RestClient restClient = new ForbiddenLoggingRestClient();
         Class<T> concreteClass = (Class) this.readerMap.get(type);
 
         if (concreteClass == null) {
@@ -168,7 +167,7 @@ public class CanvasApiFactoryExtended {
     }
 
     public <T extends CanvasWriter> T getWriter(Class<T> type, OauthToken oauthToken, Boolean serializeNulls) {
-        RestClient restClient = new RefreshingRestClient();
+        RestClient restClient = new ForbiddenLoggingRestClient();
         Class<T> concreteClass = (Class) this.writerMap.get(type);
 
         if (concreteClass == null) {
