@@ -80,6 +80,130 @@ describe("ParticipationSummary", () => {
     }
   );
 
+  it.each([
+    ["EVEN", "Even"],
+    ["CUSTOM", "Custom"],
+    ["MANUAL", "Manual"]
+  ])(
+    "describes distributionType %s as %s",
+    async (distributionType, label) => {
+      const wrapper = mountView({ participationType: "MANUAL", distributionType });
+
+      const titles = wrapper.findAll(".v-expansion-panel-title").map(el => el.text());
+      expect(titles.indexOf("Distribution")).toBe(titles.indexOf("Selection Method") + 1);
+
+      const distributionTrigger = wrapper
+        .findAll(".v-expansion-panel-title")
+        .find(el => el.text().includes("Distribution"));
+      await distributionTrigger.trigger("click");
+      await flush();
+
+      expect(distributionTrigger.element.closest(".v-expansion-panel").textContent).toContain(label);
+    }
+  );
+
+  it("lists each condition and its percentage for a custom distribution", async () => {
+    const wrapper = mountView({
+      participationType: "MANUAL",
+      distributionType: "CUSTOM",
+      conditions: [
+        { conditionId: 1, name: "Control", distributionPct: 50, defaultCondition: true },
+        { conditionId: 2, name: "Treatment A", distributionPct: 33.333, defaultCondition: false },
+        { conditionId: 3, name: "Treatment B", distributionPct: 16.667 }
+      ]
+    });
+
+    const distributionTrigger = wrapper
+      .findAll(".v-expansion-panel-title")
+      .find(el => el.text().includes("Distribution"));
+    await distributionTrigger.trigger("click");
+    await flush();
+
+    const table = wrapper.find(".custom-distribution");
+    expect(table.exists()).toBe(true);
+    expect(table.findAll("th").map(th => th.text())).toEqual(["Condition", "Distribution"]);
+
+    const rows = table.findAll("tbody tr").map(tr => tr.findAll("td").map(td => td.text()));
+    expect(rows).toEqual([
+      ["Control Default", "50%"],
+      ["Treatment A", "33.33%"],
+      ["Treatment B", "16.67%"]
+    ]);
+
+    const pills = table.findAll(".defaultPill");
+    expect(pills).toHaveLength(1);
+    expect(pills[0].element.closest("tr").textContent).toContain("Control");
+  });
+
+  it.each(["EVEN", "MANUAL"])(
+    "shows no condition table for a %s distribution",
+    async distributionType => {
+      const wrapper = mountView({
+        participationType: "MANUAL",
+        distributionType,
+        conditions: [
+          { conditionId: 1, name: "Control", distributionPct: 50 },
+          { conditionId: 2, name: "Treatment", distributionPct: 50 }
+        ]
+      });
+
+      const distributionTrigger = wrapper
+        .findAll(".v-expansion-panel-title")
+        .find(el => el.text().includes("Distribution"));
+      await distributionTrigger.trigger("click");
+      await flush();
+
+      expect(wrapper.find(".custom-distribution").exists()).toBe(false);
+    }
+  );
+
+  it.each([undefined, "NOSET"])(
+    "leaves out the Distribution panel when distributionType is %s",
+    distributionType => {
+      const wrapper = mountView({ participationType: "MANUAL", distributionType });
+
+      expect(wrapper.text()).not.toContain("Distribution");
+    }
+  );
+
+  it("leaves out the Distribution panel for an All conditions experiment, which skips that step", () => {
+    const wrapper = mountView({
+      participationType: "MANUAL",
+      exposureType: "WITHIN",
+      distributionType: "EVEN",
+      conditions: [
+        { conditionId: 1, name: "Control", distributionPct: 50 },
+        { conditionId: 2, name: "Treatment", distributionPct: 50 }
+      ]
+    });
+
+    expect(wrapper.text()).not.toContain("Distribution");
+  });
+
+  it("leaves out the Distribution panel for a single condition experiment, which skips that step", () => {
+    const wrapper = mountView({
+      participationType: "MANUAL",
+      distributionType: "EVEN",
+      conditions: [{ conditionId: 1, name: "Control", distributionPct: 100 }]
+    });
+
+    expect(wrapper.text()).not.toContain("Distribution");
+  });
+
+  it("shows the Distribution panel for a Some conditions experiment", () => {
+    const wrapper = mountView({
+      participationType: "MANUAL",
+      exposureType: "BETWEEN",
+      distributionType: "EVEN",
+      conditions: [
+        { conditionId: 1, name: "Control", distributionPct: 50 },
+        { conditionId: 2, name: "Treatment", distributionPct: 50 }
+      ]
+    });
+
+    expect(wrapper.text()).toContain("Distribution");
+  });
+
   it("shows the consent-specific panels only for CONSENT participation", () => {
     const consentWrapper = mountView({ participationType: "CONSENT" });
     expect(consentWrapper.text()).toContain("Component Title");

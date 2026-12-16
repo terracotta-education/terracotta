@@ -24,6 +24,45 @@
         required
       />
 
+      <v-switch
+        v-model="showConsentToPending"
+        :ripple="false"
+        :label="SHOW_CONSENT_TO_PENDING_LABEL"
+        inset
+      >
+        <template #label>
+          {{ SHOW_CONSENT_TO_PENDING_LABEL }}
+          <v-tooltip
+            location="top"
+            content-class="tool-tip-content"
+            max-width="400"
+          >
+            <template #activator="{ props: tooltipProps }">
+              <!-- inside the label: stop the click, so opening the help doesn't flip the switch -->
+              <v-icon
+                v-bind="tooltipProps"
+                class="ml-1 show-consent-to-pending-help"
+                color="primary"
+                size="small"
+                tabindex="0"
+                aria-label="About redirecting students to the consent assignment"
+                @click.stop.prevent
+              >
+                mdi-information-outline
+              </v-icon>
+            </template>
+            <div class="tool-tip-content-body">
+              <p
+                v-for="paragraph in SHOW_CONSENT_TO_PENDING_HELP"
+                :key="paragraph"
+              >
+                {{ paragraph }}
+              </p>
+            </div>
+          </v-tooltip>
+        </template>
+      </v-switch>
+
       <v-btn
         :disabled="!title || !title.trim() || title.length > 255"
         elevation="0"
@@ -50,10 +89,12 @@
 <script setup>
 import { ref, computed } from "vue";
 import { useRouter } from "vue-router";
+import Swal from "sweetalert2";
 
 import { consent as consentModule } from "@/store/consent.module";
 import { navigation as navigationModule } from "@/store/navigation.module";
 import { configuration as configurationModule } from "@/store/configuration.module";
+import { experiment as experimentModule } from "@/store/experiment.module";
 
 defineOptions({
   name: "ParticipationTypeConsentTitle"
@@ -71,8 +112,20 @@ const router = useRouter();
 const consentStore = consentModule();
 const navigationStore = navigationModule();
 const configurationStore = configurationModule();
+const experimentStore = experimentModule();
 
 const titleProxy = ref("");
+
+const SHOW_CONSENT_TO_PENDING_LABEL = "Redirect students to the consent assignment if they have not consented before accessing an experimentally manipulated assignment.";
+const SHOW_CONSENT_TO_PENDING_HELP = [
+  "When enabled, students who attempt to access an experimentally manipulated assignment without having first consented will be redirected to the consent assignment.",
+  "When disabled, students may access experimentally manipulated assignments without first consenting. They will automatically be recorded as non-consenting participants and will not be able to provide consent at a later time."
+];
+
+// off unless the instructor turned it on: an assignment launched by a student who hasn't answered
+// the consent form shows them the form first
+const savedShowConsentToPending = computed(() => props.experiment?.showConsentToPending === true);
+const showConsentToPending = ref(savedShowConsentToPending.value);
 
 const rules = [
   value => value && !!value.trim() || "Title is required",
@@ -114,7 +167,33 @@ const lmsTitle = computed(() => {
   return configurations.value?.lmsTitle || "LMS";
 });
 
-const saveTitle = path => {
+// saved on the experiment, only when it changed
+const showConsentToPendingChanged = computed(() => showConsentToPending.value !== savedShowConsentToPending.value);
+
+const saveShowConsentToPending = async () => {
+  const response = await experimentStore.updateExperiment({
+    ...props.experiment,
+    showConsentToPending: showConsentToPending.value
+  });
+
+  if (response?.status === 200) {
+    return true;
+  }
+
+  await Swal.fire({
+    text: "Error: the consent page setting wasn't saved. Please try again.",
+    icon: "error"
+  });
+
+  return false;
+};
+
+// a failed save stays on this page
+const saveTitle = async path => {
+  if (showConsentToPendingChanged.value && !await saveShowConsentToPending()) {
+    return;
+  }
+
   router.push({
     name: path,
     params: {
@@ -124,7 +203,7 @@ const saveTitle = path => {
 };
 
 const saveExit = () => {
-  saveTitle(getSaveExitPage.value);
+  void saveTitle(getSaveExitPage.value);
 };
 
 defineExpose({

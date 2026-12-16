@@ -4,6 +4,7 @@ import static org.mockito.Mockito.inOrder;
 import org.mockito.InOrder;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -59,6 +60,7 @@ import edu.iu.terracotta.connectors.generic.exceptions.ConnectionException;
 import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorException;
 import edu.iu.terracotta.dao.entity.Experiment;
 import edu.iu.terracotta.dao.entity.Group;
+import edu.iu.terracotta.connectors.generic.dao.model.lms.LmsAssignment;
 import edu.iu.terracotta.dao.entity.Participant;
 import edu.iu.terracotta.dao.entity.export.data.ExperimentDataExport;
 import edu.iu.terracotta.dao.exceptions.AssignmentNotMatchingException;
@@ -80,6 +82,7 @@ import edu.iu.terracotta.service.app.ParticipantRosterWriteService;
 import edu.iu.terracotta.service.app.async.LmsUserBatchAsyncService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
 
 @SuppressWarnings("unchecked")
 public class ParticipantServiceImplTest extends BaseTest {
@@ -111,6 +114,9 @@ public class ParticipantServiceImplTest extends BaseTest {
 
     @BeforeEach
     public void beforeEach() {
+        // calculatedPublishedAssignmentIds caches on the current request: start each test outside
+        // one, whatever an earlier test on this thread left bound
+        RequestContextHolder.resetRequestAttributes();
         MockitoAnnotations.openMocks(this);
 
         setup();
@@ -173,13 +179,13 @@ public class ParticipantServiceImplTest extends BaseTest {
         verify(participant, never()).setGroup(any(Group.class));
     }
 
-    // the published-assignment lookup makes one LMS call per assignment; a student launch or view
+    // the published-assignment lookup asks the LMS; a student launch or view
     // shouldn't pay for it when its answer can't change anything
     @Test
     public void testhandleExperimentParticipantAutoParticipationAsksTheLmsNothing() throws Exception {
         participantService.handleExperimentParticipant(experiment, securedInfo);
 
-        verify(apiClient, never()).listAssignment(any(LtiUserEntity.class), any(), any(String.class));
+        verify(apiClient, never()).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
     }
 
     @Test
@@ -194,7 +200,7 @@ public class ParticipantServiceImplTest extends BaseTest {
 
         participantService.handleExperimentParticipant(experiment, securedInfo);
 
-        verify(apiClient, never()).listAssignment(any(LtiUserEntity.class), any(), any(String.class));
+        verify(apiClient, never()).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
     }
 
     @Test
@@ -208,7 +214,7 @@ public class ParticipantServiceImplTest extends BaseTest {
 
         participantService.handleExperimentParticipant(experiment, securedInfo);
 
-        verify(apiClient).listAssignment(any(LtiUserEntity.class), any(), any(String.class));
+        verify(apiClient).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
     }
 
     @Test
@@ -515,6 +521,190 @@ public class ParticipantServiceImplTest extends BaseTest {
 
         assertNotNull(retVal);
         verify(participantRepository, never()).saveAll(any());
+    }
+
+    // the consent form shown before an assignment, while consent is pending, records the first answer
+    @Test
+    public void testChangeConsentFromAnAssignmentLaunchRecordsAFirstAnswer() throws ParticipantAlreadyStartedException, ExperimentNotMatchingException, ParticipantNotMatchingException {
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+        when(participant.getConsent()).thenReturn(null);
+
+        participantService.changeConsent(participantDto, securedInfo, 1L);
+
+        verify(participantRepository).saveAll(any());
+    }
+
+    // ...but can't change an answer already given: that takes the consent assignment's own launch
+    @Test
+    public void testChangeConsentFromAnAssignmentLaunchKeepsAnExistingAnswer() throws ParticipantAlreadyStartedException, ExperimentNotMatchingException, ParticipantNotMatchingException {
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+        when(participant.getConsent()).thenReturn(true);
+        when(participant.getSource()).thenReturn(ParticipationTypes.CONSENT);
+
+        participantService.changeConsent(participantDto, securedInfo, 1L);
+
+        verify(participantRepository, never()).saveAll(any());
+    }
+
+    // the student launched an experimentally manipulated assignment (ID 99, two versions) and has no
+    // submissions yet
+    private void launchesAManipulatedAssignment() {
+        Assignment launched = mock(Assignment.class);
+        when(launched.getAssignmentId()).thenReturn(99L);
+        when(assignmentRepository.findByExposure_Experiment_ExperimentIdAndLmsAssignmentId(1L, "1")).thenReturn(Optional.of(launched));
+        when(treatmentRepository.findByAssignment_AssignmentIdOrderByCondition_ConditionIdAsc(99L)).thenReturn(List.of(treatment, treatment));
+        when(submissionRepository.findByParticipant_Id(anyLong())).thenReturn(List.of());
+    }
+
+    @Test
+    public void testConsentIsntPendingForAStudentWhoHasOpenedAManipulatedAssignment() {
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(experiment);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(participant);
+        when(participant.getConsent()).thenReturn(null);
+        launchesAManipulatedAssignment();
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+
+        // opened an "only one version" assignment (ID 1): still a possible participant, so still asked
+        when(submissionRepository.findByParticipant_Id(anyLong())).thenReturn(List.of(submission));
+        when(treatmentRepository.findByAssignment_AssignmentIdOrderByCondition_ConditionIdAsc(1L)).thenReturn(List.of(treatment));
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+
+        // skipped the form on a manipulated assignment, or opened one before it was asked for: that
+        // launch left them out of the study
+        when(treatmentRepository.findByAssignment_AssignmentIdOrderByCondition_ConditionIdAsc(1L)).thenReturn(List.of(treatment, treatment));
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+    }
+
+    // an "only one version" assignment, or any assignment of a single condition experiment, opens
+    // without the form
+    @Test
+    public void testConsentIsOnlyPendingBeforeAManipulatedAssignment() {
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(experiment);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(null);
+        launchesAManipulatedAssignment();
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+
+        when(treatmentRepository.findByAssignment_AssignmentIdOrderByCondition_ConditionIdAsc(99L)).thenReturn(List.of(treatment));
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+
+        // not an assignment of this experiment
+        when(assignmentRepository.findByExposure_Experiment_ExperimentIdAndLmsAssignmentId(1L, "1")).thenReturn(Optional.empty());
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+
+        // not launched as an assignment
+        when(securedInfo.getLmsAssignmentId()).thenReturn(null);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+    }
+
+    // the instructor turned off showing the form before assignments: it's only answered from the
+    // consent assignment, and the LMS isn't asked whether that's published
+    @Test
+    public void testConsentIsntPendingWhenTheFormIsntShownBeforeAssignments() throws ApiException, TerracottaConnectorException {
+        launchesAManipulatedAssignment();
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(experiment);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(null);
+        when(experiment.isShowConsentToPending()).thenReturn(false);
+
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+        verify(apiClient, never()).listAssignment(any(LtiUserEntity.class), anyString(), anyString());
+
+        when(experiment.isShowConsentToPending()).thenReturn(true);
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+    }
+
+    @Test
+    public void testConsentIsOnlyPendingWhenItsPublishedInTheLms() throws ApiException, TerracottaConnectorException {
+        launchesAManipulatedAssignment();
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(experiment);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(null);
+
+        when(lmsAssignment.isPublished()).thenReturn(true);
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+        verify(apiClient).listAssignment(any(LtiUserEntity.class), eq("1"), eq("1"));
+
+        when(lmsAssignment.isPublished()).thenReturn(false);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+
+        // deleted in the LMS
+        when(apiClient.listAssignment(any(LtiUserEntity.class), anyString(), anyString())).thenReturn(Optional.empty());
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+
+        // the LMS couldn't say: the form is shown
+        when(apiClient.listAssignment(any(LtiUserEntity.class), anyString(), anyString())).thenThrow(new ApiException("boom"));
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+
+        // never created in the LMS
+        when(consentDocument.getLmsAssignmentId()).thenReturn(null);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+    }
+
+    @Test
+    public void testConsentPendingDoesntLookForSubmissionsWhenItsAnswered() {
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(experiment);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.MANUAL);
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(participant);
+
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+        verify(submissionRepository, never()).findByParticipant_Id(anyLong());
+    }
+
+    @Test
+    public void testIsConsentPending() {
+        launchesAManipulatedAssignment();
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(experiment);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.CONSENT);
+
+        // no participant record yet
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(null);
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+
+        // a participant who hasn't answered
+        when(participantRepository.findByExperiment_ExperimentIdAndLtiUserEntity_UserKey(1L, securedInfo.getUserId())).thenReturn(participant);
+        when(participant.getConsent()).thenReturn(null);
+        assertTrue(participantService.isConsentPending(1L, securedInfo));
+
+        // agreed
+        when(participant.getConsent()).thenReturn(true);
+        when(participant.getSource()).thenReturn(ParticipationTypes.CONSENT);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+
+        // no consent form, or not a consent experiment
+        when(experiment.getConsentDocument()).thenReturn(null);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+        when(experiment.getConsentDocument()).thenReturn(consentDocument);
+        when(experiment.getParticipationType()).thenReturn(ParticipationTypes.AUTO);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+
+        when(experimentRepository.findByExperimentId(1L)).thenReturn(null);
+        assertFalse(participantService.isConsentPending(1L, securedInfo));
+    }
+
+    @Test
+    public void testHasAnsweredConsent() {
+        Participant answered = mock(Participant.class);
+
+        when(answered.getConsent()).thenReturn(null);
+        assertFalse(participantService.hasAnsweredConsent(answered));
+
+        when(answered.getConsent()).thenReturn(true);
+        when(answered.getDateGiven()).thenReturn(Timestamp.from(Instant.now()));
+        when(answered.getSource()).thenReturn(ParticipationTypes.CONSENT);
+        assertTrue(participantService.hasAnsweredConsent(answered));
+        when(answered.getDateGiven()).thenReturn(null);
+        assertFalse(participantService.hasAnsweredConsent(answered));
+
+        when(answered.getConsent()).thenReturn(false);
+        when(answered.getDateRevoked()).thenReturn(Timestamp.from(Instant.now()));
+        when(answered.getSource()).thenReturn(ParticipationTypes.REVOKED);
+        assertTrue(participantService.hasAnsweredConsent(answered));
+
+        // left out for submitting before answering: a date revoked, but still the CONSENT source
+        when(answered.getSource()).thenReturn(ParticipationTypes.CONSENT);
+        assertFalse(participantService.hasAnsweredConsent(answered));
     }
 
     @Test
@@ -1371,7 +1561,7 @@ public class ParticipantServiceImplTest extends BaseTest {
 
     @Test
     public void testCalculatedPublishedAssignmentIdsExcludesAnAssignmentNoLongerInTheLms() throws Exception {
-        when(apiClient.listAssignment(any(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(apiClient.listAssignments(any(LtiUserEntity.class), any(Experiment.class))).thenReturn(List.of());
 
         List<Long> retVal = participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
 
@@ -1382,7 +1572,7 @@ public class ParticipantServiceImplTest extends BaseTest {
     // the LMS couldn't be asked
     @Test
     public void testCalculatedPublishedAssignmentIdsCountsAnUncheckableAssignmentAsPublished() throws Exception {
-        when(apiClient.listAssignment(any(), anyString(), anyString())).thenThrow(new RuntimeException("api failure"));
+        when(apiClient.listAssignments(any(LtiUserEntity.class), any(Experiment.class))).thenThrow(new RuntimeException("api failure"));
 
         List<Long> retVal = participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
 
@@ -1390,17 +1580,71 @@ public class ParticipantServiceImplTest extends BaseTest {
     }
 
     @Test
-    public void testCalculatedPublishedAssignmentIdsStopsAskingTheLmsAfterAFailure() throws Exception {
+    public void testCalculatedPublishedAssignmentIdsCountsEveryAssignmentAsPublishedWhenTheLmsCantSay() throws Exception {
         Assignment second = mock(Assignment.class);
         when(second.getAssignmentId()).thenReturn(2L);
         when(second.getLmsAssignmentId()).thenReturn("2");
         when(assignmentRepository.findByExposure_Experiment_ExperimentId(1L)).thenReturn(List.of(assignment, second));
-        when(apiClient.listAssignment(any(), anyString(), anyString())).thenThrow(new ApiException("user not authorized to perform that action"));
+        when(apiClient.listAssignments(any(LtiUserEntity.class), any(Experiment.class))).thenThrow(new ApiException("user not authorized to perform that action"));
 
         List<Long> retVal = participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
 
         assertEquals(List.of(1L, 2L), retVal);
-        verify(apiClient, times(1)).listAssignment(any(), anyString(), anyString());
+        verify(apiClient, times(1)).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
+    }
+
+    // one listing of the course's assignments, not a request per experiment assignment
+    @Test
+    public void testCalculatedPublishedAssignmentIdsAsksTheLmsOnceForEveryAssignment() throws Exception {
+        Assignment second = mock(Assignment.class);
+        when(second.getAssignmentId()).thenReturn(2L);
+        when(second.getLmsAssignmentId()).thenReturn("2");
+        Assignment removed = mock(Assignment.class);
+        when(removed.getAssignmentId()).thenReturn(3L);
+        when(removed.getLmsAssignmentId()).thenReturn("3");
+        LmsAssignment secondInLms = mock(LmsAssignment.class);
+        when(secondInLms.getId()).thenReturn("2");
+        when(secondInLms.isPublished()).thenReturn(false);
+        when(assignmentRepository.findByExposure_Experiment_ExperimentId(1L)).thenReturn(List.of(assignment, second, removed));
+        when(apiClient.listAssignments(any(LtiUserEntity.class), any(Experiment.class))).thenReturn(List.of(lmsAssignment, secondInLms));
+
+        List<Long> retVal = participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
+
+        // 1 is published; 2 isn't; 3 is no longer in the LMS
+        assertEquals(List.of(1L), retVal);
+        verify(apiClient, times(1)).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
+        verify(apiClient, never()).listAssignment(any(), anyString(), anyString());
+    }
+
+    // saving a consent answer asks several times in one request: the LMS is only asked once
+    @Test
+    public void testCalculatedPublishedAssignmentIdsAsksTheLmsOncePerRequest() throws Exception {
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(new org.springframework.mock.web.MockHttpServletRequest()));
+
+        try {
+            List<Long> first = participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
+            first.add(99L); // a caller changing its list doesn't change the next caller's
+            List<Long> second = participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
+
+            assertEquals(List.of(1L), second);
+            verify(apiClient, times(1)).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
+
+            // a different experiment is looked up separately
+            participantService.calculatedPublishedAssignmentIds(2L, securedInfo, ltiUserEntity);
+            verify(apiClient, times(2)).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    // without a request (e.g. a background task) each call asks
+    @Test
+    public void testCalculatedPublishedAssignmentIdsAsksEachTimeOutsideARequest() throws Exception {
+        participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
+        participantService.calculatedPublishedAssignmentIds(1L, securedInfo, ltiUserEntity);
+
+        verify(apiClient, times(2)).listAssignments(any(LtiUserEntity.class), any(Experiment.class));
     }
 
     // the experiment's creator may have left the course; the instructor using it now hasn't
@@ -1411,8 +1655,8 @@ public class ParticipantServiceImplTest extends BaseTest {
 
         participantService.calculatedPublishedAssignmentIds(1L, securedInfo, creator);
 
-        verify(apiClient).listAssignment(eq(ltiUserEntity), anyString(), anyString());
-        verify(apiClient, never()).listAssignment(eq(creator), anyString(), anyString());
+        verify(apiClient).listAssignments(eq(ltiUserEntity), any(Experiment.class));
+        verify(apiClient, never()).listAssignments(eq(creator), any(Experiment.class));
     }
 
     // students have no LMS API token of their own
@@ -1423,7 +1667,7 @@ public class ParticipantServiceImplTest extends BaseTest {
 
         participantService.calculatedPublishedAssignmentIds(1L, securedInfo, creator);
 
-        verify(apiClient).listAssignment(eq(creator), anyString(), anyString());
+        verify(apiClient).listAssignments(eq(creator), any(Experiment.class));
     }
 
     @Test
@@ -1481,6 +1725,29 @@ public class ParticipantServiceImplTest extends BaseTest {
         assertDoesNotThrow(() -> participantService.postConsentSubmission(participant, securedInfo));
 
         verify(advantageAgsService).postScore(any(), any(), any(), anyString(), any());
+    }
+
+    // the consent assignment's line item is looked up once, then remembered
+    @Test
+    public void testPostConsentSubmissionRemembersTheConsentLineItem() throws Exception {
+        participantService.postConsentSubmission(participant, securedInfo);
+        participantService.postConsentSubmission(participant, securedInfo);
+
+        verify(advantageAgsService, times(1)).getLineItems(any(), any());
+        verify(advantageAgsService, times(2)).postScore(any(), any(), any(), eq("1"), any());
+    }
+
+    // e.g. the consent assignment was replaced in the LMS: look its line item up again
+    @Test
+    public void testPostConsentSubmissionLooksTheLineItemUpAgainWhenTheRememberedOneFails() throws Exception {
+        participantService.postConsentSubmission(participant, securedInfo);
+        doThrow(new ConnectionException("line item gone")).doNothing()
+            .when(advantageAgsService).postScore(any(), any(), any(), eq("1"), any());
+
+        participantService.postConsentSubmission(participant, securedInfo);
+
+        verify(advantageAgsService, times(2)).getLineItems(any(), any());
+        verify(advantageAgsService, times(3)).postScore(any(), any(), any(), eq("1"), any());
     }
 
     @Test

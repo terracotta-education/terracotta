@@ -248,6 +248,10 @@ public class ExperimentServiceImpl implements ExperimentService {
             experimentToChange.setDistributionType(EnumUtils.getEnum(DistributionTypes.class, experimentDto.getDistributionType()));
         }
 
+        if (experimentDto.getShowConsentToPending() != null) {
+            experimentToChange.setShowConsentToPending(experimentDto.getShowConsentToPending());
+        }
+
         if (experimentDto.getParticipationType() != null) {
             if (!EnumUtils.isValidEnum(ParticipationTypes.class, experimentDto.getParticipationType())) {
                 throw new WrongValueException("Error 134: " + experimentDto.getParticipationType() + " is not a valid Participation value");
@@ -305,6 +309,7 @@ public class ExperimentServiceImpl implements ExperimentService {
         experimentDto.setExposureType(experiment.getExposureType().name());
         experimentDto.setParticipationType(experiment.getParticipationType().name());
         experimentDto.setDistributionType(experiment.getDistributionType().name());
+        experimentDto.setShowConsentToPending(experiment.isShowConsentToPending());
         experimentDto.setStarted(experiment.getStarted());
         experimentDto.setClosed(experiment.getClosed());
         experimentDto.setCreatedAt(experiment.getCreatedAt());
@@ -432,6 +437,7 @@ public class ExperimentServiceImpl implements ExperimentService {
         experiment.setExposureType(EnumUtils.getEnum(ExposureTypes.class, experimentDto.getExposureType(), ExposureTypes.NOSET));
         experiment.setParticipationType(EnumUtils.getEnum(ParticipationTypes.class, experimentDto.getParticipationType(), ParticipationTypes.NOSET));
         experiment.setDistributionType(EnumUtils.getEnum(DistributionTypes.class, experimentDto.getDistributionType(), DistributionTypes.NOSET));
+        experiment.setShowConsentToPending(Boolean.TRUE.equals(experimentDto.getShowConsentToPending()));
         experiment.setStarted(experimentDto.getStarted());
         experiment.setClosed(experimentDto.getClosed());
         LtiUserEntity user = ltiUserRepository.findFirstByUserIdAndPlatformDeployment_KeyId(experimentDto.getCreatedBy(),platformDeployment.get().getKeyId());

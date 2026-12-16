@@ -97,6 +97,7 @@ class ExperimentExportServiceImplTest extends BaseTest {
         assertEquals(1, export.getTreatments().size());
         assertEquals(experiment.getUuid().toString(), export.getExperiment().getId());
         assertEquals(ParticipationTypes.AUTO, export.getExperiment().getParticipationType());
+        assertTrue(export.getExperiment().getShowConsentToPending());
         assertNull(export.getConsentDocument());
         assertEquals("https://institution.example.edu", export.getOrigin().getInstitutionUrl());
         assertEquals("Course Title", export.getOrigin().getCourseTitle());

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -245,6 +246,21 @@ public class ExperimentServiceImplTest extends BaseTest {
     }
 
     @Test
+    public void testUpdateExperimentChangesShowConsentToPending() throws Exception {
+        experimentService.updateExperiment(1L, 1L, ExperimentDto.builder().title("Updated Title").exposureType("BETWEEN").showConsentToPending(false).build(), securedInfo);
+
+        verify(experiment).setShowConsentToPending(false);
+    }
+
+    // a caller that doesn't send it (null) keeps the saved value
+    @Test
+    public void testUpdateExperimentWithoutShowConsentToPendingKeepsIt() throws Exception {
+        experimentService.updateExperiment(1L, 1L, ExperimentDto.builder().title("Updated Title").exposureType("BETWEEN").build(), securedInfo);
+
+        verify(experiment, never()).setShowConsentToPending(anyBoolean());
+    }
+
+    @Test
     public void testUpdateExperimentBothTitlesBlankThrows() {
         ExperimentDto experimentDto = ExperimentDto.builder().build();
 
@@ -418,6 +434,7 @@ public class ExperimentServiceImplTest extends BaseTest {
         assertEquals("BETWEEN", retVal.getExposureType());
         assertEquals("AUTO", retVal.getParticipationType());
         assertEquals("EVEN", retVal.getDistributionType());
+        assertTrue(retVal.getShowConsentToPending());
         assertTrue(retVal.getConditions().isEmpty());
         assertTrue(retVal.getExposures().isEmpty());
         assertTrue(retVal.getParticipants().isEmpty());

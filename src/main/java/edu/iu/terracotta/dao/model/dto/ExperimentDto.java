@@ -40,6 +40,8 @@ public class ExperimentDto {
     private String exposureType;
     private String participationType;
     private String distributionType;
+    // left out of an update (null), the saved value is kept
+    private Boolean showConsentToPending;
     private Timestamp started;
     private String createdByEmail;
     private Timestamp closed;

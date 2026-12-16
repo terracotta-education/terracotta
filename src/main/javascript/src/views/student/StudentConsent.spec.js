@@ -40,7 +40,7 @@ const baseParticipant = {
   dateRevoked: null
 };
 
-async function mountAndLoad(participantOverrides = {}) {
+async function mountAndLoad(participantOverrides = {}, extraProps = {}) {
   consentService.getConsentFile.mockResolvedValue({
     status: 200,
     base: "PDFDATA"
@@ -54,7 +54,8 @@ async function mountAndLoad(participantOverrides = {}) {
   const wrapper = mountComponent(StudentConsent, {
     props: {
       experimentId: "1",
-      userId: "u1"
+      userId: "u1",
+      ...extraProps
     }
   });
 
@@ -202,6 +203,99 @@ describe("StudentConsent", () => {
     expect(Swal.fire).toHaveBeenCalledWith(
       expect.objectContaining({ text: "Successfully submitted consent", icon: "success" })
     );
+  });
+
+  it("tells the student the assignment opens next, and lets App open it once the answer is saved", async () => {
+    const wrapper = await mountAndLoad({}, { continuesToAssignment: true });
+
+    expect(Swal.fire).toHaveBeenCalledWith({
+      text: "You have not yet completed the consent form. Please approve or revoke consent. You will be redirected to your assignment upon completion.",
+      icon: "info",
+      position: "top",
+      showDenyButton: true,
+      denyButtonText: "Just take me to my assignment",
+      denyButtonColor: "#515961"
+    });
+    // closing the popup (OK, Escape, or outside it) keeps the student on the form
+    expect(wrapper.emitted("skipped")).toBeUndefined();
+
+    participantService.updateParticipant.mockResolvedValue({ ...baseParticipant, consent: false });
+    await wrapper.findAll("input[type=\"radio\"]")[1].setValue(true);
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(wrapper.emitted("answered")).toHaveLength(1);
+  });
+
+  it("lets the student skip the form and go to their assignment without answering", async () => {
+    Swal.fire.mockResolvedValueOnce({ isDenied: true });
+
+    const wrapper = await mountAndLoad({}, { continuesToAssignment: true });
+    await flushPromises();
+
+    expect(wrapper.emitted("skipped")).toHaveLength(1);
+    expect(wrapper.emitted("answered")).toBeUndefined();
+    expect(participantService.updateParticipant).not.toHaveBeenCalled();
+  });
+
+  it("keeps the student on the form when they close the popup any other way", async () => {
+    for (const result of [{ isConfirmed: true }, { isDismissed: true, dismiss: "esc" }, { isDismissed: true, dismiss: "backdrop" }]) {
+      Swal.fire.mockResolvedValueOnce(result);
+
+      const wrapper = await mountAndLoad({}, { continuesToAssignment: true });
+      await flushPromises();
+
+      expect(wrapper.emitted("skipped")).toBeUndefined();
+    }
+  });
+
+  it("scrolls to the top and shows the confirmation there, so it's in view after a long consent PDF", async () => {
+    const wrapper = await mountAndLoad({}, { continuesToAssignment: true });
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+
+    participantService.updateParticipant.mockResolvedValue({ ...baseParticipant, consent: true });
+    await wrapper.findAll("input[type=\"radio\"]")[0].setValue(true);
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    const confirmation = Swal.fire.mock.calls.find(([options]) => options.icon === "success")[0];
+    expect(confirmation).toEqual({
+      text: "Successfully submitted consent. You will now be taken to your assignment.",
+      icon: "success",
+      position: "top"
+    });
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+
+    scrollTo.mockRestore();
+  });
+
+  it("shows every popup at the top", async () => {
+    const wrapper = await mountAndLoad({ started: true, consent: false }, { continuesToAssignment: true });
+
+    // agreeing after starting an assignment is refused, in an error popup
+    await wrapper.findAll("input[type=\"radio\"]")[0].setValue(true);
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    Swal.fire.mock.calls.forEach(([options]) => expect(options.position).toBe("top"));
+    expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining({ icon: "error", position: "top" }));
+  });
+
+  it("doesn't mention an assignment when the consent form was launched itself", async () => {
+    await mountAndLoad();
+
+    expect(Swal.fire).not.toHaveBeenCalled();
+  });
+
+  it("doesn't report an answer the server didn't accept", async () => {
+    const wrapper = await mountAndLoad({}, { continuesToAssignment: true });
+
+    participantService.updateParticipant.mockResolvedValue({ message: "Participant has already started experiment, consent cannot be changed to given" });
+    await wrapper.findAll("input[type=\"radio\"]")[0].setValue(true);
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+
+    expect(wrapper.emitted("answered")).toBeUndefined();
   });
 
   it("blocks agreeing and warns when the participant has already accessed an assignment", async () => {
