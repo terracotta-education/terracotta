@@ -1,6 +1,7 @@
 package edu.iu.terracotta.connectors.generic.dao.entity.lti;
 
 import java.sql.Timestamp;
+import java.util.HashSet;
 import java.util.Set;
 
 import jakarta.persistence.Column;
@@ -65,10 +66,11 @@ public class ToolDeployment extends UuidAwareEntity {
     private PlatformDeployment platformDeployment;
 
     @JsonIgnore
+    @Builder.Default
     @OneToMany(
         mappedBy = "toolDeployment",
         fetch = FetchType.LAZY
     )
-    private Set<LtiContextEntity> contexts;
+    private Set<LtiContextEntity> contexts = new HashSet<>();
 
 }

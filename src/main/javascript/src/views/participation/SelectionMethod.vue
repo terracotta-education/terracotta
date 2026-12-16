@@ -209,7 +209,7 @@ const consentLocked = computed(() => {
 
 const isLocked = type => type === "CONSENT" && consentLocked.value;
 
-const LOCKED_CONSENT_HELP = "Students have already started an assignment associated with this experiment and are already participating in it.";
+const LOCKED_CONSENT_HELP = "Students have already started an assignment associated with this experiment and are already participating in it, so they can no longer be asked to consent.";
 
 const POLL_INTERVAL_MS = 5000;
 

@@ -1,5 +1,6 @@
 package edu.iu.terracotta.dao.entity.integrations;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -32,7 +33,8 @@ public class IntegrationClient extends BaseUuidEntity {
     private String previewToken;
     private boolean enabled;
 
+    @Builder.Default
     @OneToMany(mappedBy = "client")
-    private List<IntegrationConfiguration> configuration;
+    private List<IntegrationConfiguration> configuration = new ArrayList<>();
 
 }

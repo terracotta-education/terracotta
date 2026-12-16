@@ -26,14 +26,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.Model;
 
 import edu.iu.terracotta.base.BaseTest;
-import edu.iu.terracotta.connectors.canvas.service.lti.advantage.CanvasAdvantageNoticeService;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.LtiDeepLink;
 import edu.iu.terracotta.connectors.generic.dao.entity.lti.PlatformDeployment;
-import edu.iu.terracotta.connectors.generic.dao.model.enums.LmsConnector;
 import edu.iu.terracotta.connectors.generic.exceptions.LmsOAuthException;
 import edu.iu.terracotta.connectors.generic.exceptions.TerracottaConnectorException;
 import edu.iu.terracotta.connectors.generic.service.lms.LmsOAuthServiceManager;
 import edu.iu.terracotta.connectors.generic.service.lti.advantage.AdvantageDeepLinkService;
+import edu.iu.terracotta.connectors.generic.dao.entity.lti.LmsApprovedAccount;
+import edu.iu.terracotta.connectors.generic.dao.model.enums.LmsApprovedAccountStatus;
+import edu.iu.terracotta.connectors.generic.service.lti.LmsApprovedAccountService;
+import edu.iu.terracotta.connectors.generic.service.lti.advantage.AdvantageNoticeService;
 import edu.iu.terracotta.dao.entity.ObsoleteAssignment;
 import edu.iu.terracotta.dao.exceptions.FeatureNotFoundException;
 import edu.iu.terracotta.service.app.async.ParticipantAsyncService;
@@ -55,9 +57,10 @@ public class Lti3ControllerTest extends BaseTest {
 
     @Mock private AdvantageDeepLinkService advantageDeepLinkService;
     @Mock private LmsOAuthServiceManager lmsOAuthServiceManager;
-    @Mock private CanvasAdvantageNoticeService canvasAdvantageNoticeService;
+    @Mock private AdvantageNoticeService advantageNoticeService;
     @Mock private ParticipantAsyncService participantAsyncService;
     @Mock private ExperimentCopyCandidateService experimentCopyCandidateService;
+    @Mock private LmsApprovedAccountService lmsApprovedAccountService;
 
     private Lti3Controller lti3Controller;
 
@@ -74,7 +77,7 @@ public class Lti3ControllerTest extends BaseTest {
         // Constructed manually rather than via @InjectMocks: ApiJwtService is also implemented by the
         // inherited canvasApiJwtService mock (see the ambiguity warning in BaseServiceTest), so
         // constructor-injection-by-type could silently wire the wrong ApiJwtService mock.
-        lti3Controller = new Lti3Controller(ltiLinkRepository, apiJwtService, advantageDeepLinkService, caliperService, ltiDataService, ltiJwtService, lmsOAuthServiceManager, canvasAdvantageNoticeService, participantAsyncService, experimentCopyCandidateService);
+        lti3Controller = new Lti3Controller(ltiLinkRepository, apiJwtService, advantageDeepLinkService, caliperService, ltiDataService, ltiJwtService, lmsOAuthServiceManager, advantageNoticeService, participantAsyncService, experimentCopyCandidateService, lmsApprovedAccountService);
 
         when(httpServletRequest.getParameter("state")).thenReturn("state123");
         when(httpServletRequest.getParameter("link")).thenReturn(null);
@@ -90,6 +93,7 @@ public class Lti3ControllerTest extends BaseTest {
         when(lti3Request.getLtiRoles()).thenReturn(Collections.emptyList());
 
         when(ltiDataService.getDemoMode()).thenReturn(false);
+        when(lmsApprovedAccountService.allowsLaunch(any())).thenReturn(true);
         when(apiJwtService.buildJwt(true, lti3Request)).thenReturn("oneTimeToken123");
     }
 
@@ -98,6 +102,32 @@ public class Lti3ControllerTest extends BaseTest {
         mockedStatic.when(() -> Lti3Request.getInstance(any())).thenReturn(lti3Request);
 
         return mockedStatic;
+    }
+
+    @Test
+    void aDeploymentWaitingForApprovalCantLaunch() throws Exception {
+        when(platformDeployment.getLmsApprovedAccount()).thenReturn(LmsApprovedAccount.builder().name("IU").status(LmsApprovedAccountStatus.PENDING).build());
+        when(lmsApprovedAccountService.allowsLaunch(platformDeployment)).thenReturn(false);
+
+        try (MockedStatic<Lti3Request> _ = mockLti3Request()) {
+            String result = callHome();
+
+            assertEquals(Lti3Controller.LMS_ACCOUNT_UNAVAILABLE, result);
+            verify(model).addAttribute("pending", true);
+            verify(advantageNoticeService, never()).ensureNoticeHandlerRegistered(any());
+            verify(apiJwtService, never()).buildJwt(true, lti3Request);
+        }
+    }
+
+    @Test
+    void aRejectedOrRevokedDeploymentCantLaunch() throws Exception {
+        when(platformDeployment.getLmsApprovedAccount()).thenReturn(LmsApprovedAccount.builder().name("IU").status(LmsApprovedAccountStatus.REVOKED).build());
+        when(lmsApprovedAccountService.allowsLaunch(platformDeployment)).thenReturn(false);
+
+        try (MockedStatic<Lti3Request> _ = mockLti3Request()) {
+            assertEquals(Lti3Controller.LMS_ACCOUNT_UNAVAILABLE, callHome());
+            verify(model).addAttribute("pending", false);
+        }
     }
 
     private String callHome() throws Exception {
@@ -146,26 +176,14 @@ public class Lti3ControllerTest extends BaseTest {
         }
     }
 
+    // whether the LMS supports it is up to its connector (see AdvantageNoticeServiceImplTest)
     @Test
-    void homeRegistersNoticeHandlerForCanvasDeploymentTest() throws Exception {
-        when(platformDeployment.getLmsConnector()).thenReturn(LmsConnector.CANVAS);
-
+    void homeRegistersNoticeHandlerTest() throws Exception {
         try (var _ = mockLti3Request()) {
             callHome();
         }
 
-        verify(canvasAdvantageNoticeService).ensureNoticeHandlerRegistered(toolDeployment);
-    }
-
-    @Test
-    void homeSkipsNoticeHandlerRegistrationForNonCanvasDeploymentTest() throws Exception {
-        when(platformDeployment.getLmsConnector()).thenReturn(LmsConnector.BRIGHTSPACE);
-
-        try (var _ = mockLti3Request()) {
-            callHome();
-        }
-
-        verify(canvasAdvantageNoticeService, never()).ensureNoticeHandlerRegistered(any());
+        verify(advantageNoticeService).ensureNoticeHandlerRegistered(toolDeployment);
     }
 
     @Test
