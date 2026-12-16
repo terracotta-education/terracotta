@@ -24,6 +24,8 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Configuration;
+import org.apache.logging.log4j.core.config.ConfigurationFactory;
+import org.apache.logging.log4j.core.config.ConfigurationSource;
 import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -137,14 +139,29 @@ public class ForbiddenLoggingRestClientTest {
         assertTrue(appender.messages().isEmpty());
     }
 
+    // log4j2.xml loaded into a logging context of its own: the global one can be reconfigured by
+    // whatever test ran before this one
     @Test
-    public void testLog4jConfigDropsTheLibrarysThrottledLine() {
-        org.apache.logging.log4j.Logger libraryLogger = LogManager.getLogger(LIBRARY_LOGGER);
+    public void testLog4jConfigDropsTheLibrarysThrottledLine() throws IOException {
+        LoggerContext context = new LoggerContext("ForbiddenLoggingRestClientTest");
 
-        libraryLogger.error("Canvas has throttled this request. Requested URL: " + URL);
-        libraryLogger.error("Object not found in Canvas. Requested URL: " + URL);
+        try (InputStream config = getClass().getClassLoader().getResourceAsStream("log4j2.xml")) {
+            Configuration configuration = ConfigurationFactory.getInstance().getConfiguration(context, new ConfigurationSource(config));
+            context.start(configuration);
 
-        assertEquals(List.of("Object not found in Canvas. Requested URL: " + URL), appender.messages());
+            CapturingAppender configAppender = new CapturingAppender();
+            configAppender.start();
+            configuration.getRootLogger().addAppender(configAppender, Level.ALL, null);
+            context.updateLoggers();
+
+            org.apache.logging.log4j.Logger libraryLogger = context.getLogger(LIBRARY_LOGGER);
+            libraryLogger.error("Canvas has throttled this request. Requested URL: " + URL);
+            libraryLogger.error("Object not found in Canvas. Requested URL: " + URL);
+
+            assertEquals(List.of("Object not found in Canvas. Requested URL: " + URL), configAppender.messages());
+        } finally {
+            context.stop();
+        }
     }
 
     private static LoggerContext loggerContext() {
