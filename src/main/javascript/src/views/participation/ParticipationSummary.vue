@@ -30,6 +30,63 @@
       </v-expansion-panels>
 
       <v-expansion-panels
+        v-if="showDistribution"
+        class="mx-auto my-0"
+      >
+        <v-expansion-panel
+          class="py-3 mb-3"
+          @click="panelExpansion"
+        >
+          <v-expansion-panel-title>
+            <strong>Distribution</strong>
+          </v-expansion-panel-title>
+
+          <v-expansion-panel-text>
+            <p>{{ distributionType }}</p>
+
+            <v-table
+              v-if="customDistribution.length"
+              class="custom-distribution mt-3 v-data-table--no-outline v-data-table--light-header"
+            >
+              <thead>
+                <tr>
+                  <th scope="col" class="text-left">
+                    Condition
+                  </th>
+                  <th scope="col" class="text-right">
+                    Distribution
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr
+                  v-for="condition in customDistribution"
+                  :key="condition.conditionId"
+                >
+                  <td>
+                    {{ condition.name }}
+
+                    <v-chip
+                      v-if="condition.defaultCondition"
+                      class="ml-3 defaultPill"
+                      color="primary"
+                      density="compact"
+                      variant="flat"
+                    >
+                      <v-icon>mdi-check</v-icon>
+                      <span class="defaultPill__label">Default</span>
+                    </v-chip>
+                  </td>
+                  <td class="text-right">{{ condition.percent }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
+
+      <v-expansion-panels
         v-if="experiment.participationType === 'CONSENT'"
         class="mx-auto my-0"
       >
@@ -114,6 +171,7 @@ import {
 } from "vue-router";
 
 import { deleteAttributesFromElement } from "@/helpers/ui-utils.js";
+import { skipsDistribution } from "@/helpers/distribution.js";
 
 import Spinner from "@/components/Spinner.vue";
 
@@ -165,6 +223,52 @@ const participationType = computed(() => {
       return "";
   }
 });
+
+// the option chosen on the Distribution step, by the same name
+const distributionType = computed(() => {
+  switch (props.experiment.distributionType) {
+    case "EVEN":
+      return "Even";
+
+    case "CUSTOM":
+      return "Custom";
+
+    case "MANUAL":
+      return "Manual";
+
+    default:
+      return "";
+  }
+});
+
+// single condition and "All conditions" experiments skip the Distribution step, so they have no
+// distribution to summarize
+const showDistribution = computed(() => {
+  return !!distributionType.value && !skipsDistribution(props.experiment);
+});
+
+// each condition's share of students, for a custom distribution only
+const customDistribution = computed(() => {
+  if (props.experiment.distributionType !== "CUSTOM") {
+    return [];
+  }
+
+  return (props.experiment.conditions || []).map(condition => ({
+    conditionId: condition.conditionId,
+    name: condition.name,
+    defaultCondition: condition.defaultCondition === true,
+    percent: formatPercent(condition.distributionPct)
+  }));
+});
+
+// 50 as "50%", 33.333 as "33.33%"
+const formatPercent = value => {
+  if (value === null || value === undefined || value === "" || Number.isNaN(Number(value))) {
+    return "";
+  }
+
+  return `${Number(Number(value).toFixed(2))}%`;
+};
 
 watch(pdfFile, file => {
   showFile.value = file != null;
@@ -249,6 +353,29 @@ defineExpose({
 
 .v-expansion-panel {
   border: 1px solid map.get($grey, "lighter");
+
+  .custom-distribution td.text-right {
+    font-variant-numeric: tabular-nums;
+  }
+
+  // the same pill as the experiment summary's default condition. The table's
+  // .v-data-table--no-outline makes everything in it black and 16px (with !important), so the
+  // pill's text needs !important too, and a more specific selector to win
+  .v-table.custom-distribution .defaultPill {
+    color: white !important;
+
+    .defaultPill__label {
+      color: white !important;
+      font-size: 14px !important;
+    }
+
+    .v-icon {
+      color: white;
+      margin-right: 5px;
+      font-size: 18px;
+      vertical-align: text-bottom;
+    }
+  }
 
   button.pdfButton {
     background: none !important;
