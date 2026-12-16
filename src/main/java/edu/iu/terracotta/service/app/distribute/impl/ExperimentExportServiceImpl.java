@@ -227,6 +227,7 @@ public class ExperimentExportServiceImpl implements ExperimentExportService {
             .exposureType(data.experiment().getExposureType())
             .id(data.experiment().getUuid().toString())
             .participationType(data.experiment().getParticipationType())
+            .showConsentToPending(data.experiment().isShowConsentToPending())
             .title(data.experiment().getTitle())
             .build();
     }

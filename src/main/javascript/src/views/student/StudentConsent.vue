@@ -65,7 +65,7 @@
         </v-radio-group>
       </v-card>
 
-      <v-row class="mt-5 submit-row">
+      <v-row class="submit-row">
         <v-btn
           :disabled="disableSubmit"
           elevation="0"
@@ -99,6 +99,8 @@ import dayjs from "@/plugins/dayjs";
 import Swal from "sweetalert2";
 import VuePdfEmbed from "vue-pdf-embed";
 
+import { scrollPageToTop } from "@/helpers/ui-utils.js";
+
 import { consent as consentModule } from "@/store/consent.module";
 import { participants as participantsModule } from "@/store/participants.module";
 import { api as apiModule } from "@/store/api.module";
@@ -115,11 +117,18 @@ const props = defineProps({
   userId: {
     type: String,
     required: true
+  },
+  // shown before an assignment the student launched without having answered: their answer opens it
+  continuesToAssignment: {
+    type: Boolean,
+    default: false
   }
 });
 
 const emit = defineEmits([
-  "loaded"
+  "loaded",
+  "answered",
+  "skipped"
 ]);
 
 const consentStore = consentModule();
@@ -218,8 +227,27 @@ watch(
 );
 
 watch(pageFullyLoaded, isLoaded => {
-  if (isLoaded) {
-    emit("loaded");
+  if (!isLoaded) {
+    return;
+  }
+
+  emit("loaded");
+
+  if (props.continuesToAssignment) {
+    // The student can skip the form: the assignment then opens as it would have without it. A
+    // deny button, not cancel, so pressing Escape or clicking outside closes the popup without
+    // skipping
+    void showPopup({
+      text: "You have not yet completed the consent form. Please approve or revoke consent. You will be redirected to your assignment upon completion.",
+      icon: "info",
+      showDenyButton: true,
+      denyButtonText: "Just take me to my assignment",
+      denyButtonColor: "#515961"
+    }).then(result => {
+      if (result?.isDenied) {
+        emit("skipped");
+      }
+    });
   }
 });
 
@@ -231,7 +259,7 @@ const updateConsent = answerValue => {
   // a student who has started an assignment without consenting can't join the study now, but
   // anyone can decline, and a student who agreed can always withdraw
   if (participant.value.started && !participant.value.consent && answerValue === true) {
-    Swal.fire({
+    void showPopup({
       text: "You have already accessed an assignment that is part of this study. At this time, no matter your response, you cannot be included in this study.",
       icon: "error"
     });
@@ -247,7 +275,7 @@ const updateConsent = answerValue => {
     hasConsentedAlready.value &&
     participant.value.consent === answerValue
   ) {
-    Swal.fire({
+    void showPopup({
       text: "Successfully submitted Consent",
       icon: "success"
     });
@@ -266,6 +294,19 @@ const updateConsent = answerValue => {
   void submitParticipant(updatedParticipant);
 };
 
+// every popup here opens at the top of the page, scrolled there first. In the LMS, Terracotta's
+// frame grows to the whole page, so a centered popup could open halfway down a long consent PDF,
+// and one placed beside the question went out of view in Firefox, which scrolls the LMS page to
+// the popup's button when it's focused, before it can be moved
+const showPopup = options => {
+  scrollPageToTop();
+
+  return Swal.fire({
+    ...options,
+    position: "top"
+  });
+};
+
 const submitParticipant = async participantData => {
   try {
     const response =
@@ -282,17 +323,24 @@ const submitParticipant = async participantData => {
       ...response
     };
 
-    await Swal.fire({
-      text: "Successfully submitted consent",
+    // before an assignment, closing this popup is what opens it
+    await showPopup({
+      text: props.continuesToAssignment
+        ? "Successfully submitted consent. You will now be taken to your assignment."
+        : "Successfully submitted consent",
       icon: "success"
     });
 
     if (response?.message) {
-      await Swal.fire({
+      await showPopup({
         text: response.message,
         icon: "error"
       });
+
+      return;
     }
+
+    emit("answered");
   } catch (error) {
     console.log(
       "submitParticipant | catch",
@@ -344,7 +392,8 @@ div.vue-pdf-embed {
 }
 
 .submit-row {
-  margin: 0;
+  // space between the question card and the submit button (a v-row's own margins are reset here)
+  margin: 24px 0 0;
 
   > .please-wait {
     max-height: fit-content;

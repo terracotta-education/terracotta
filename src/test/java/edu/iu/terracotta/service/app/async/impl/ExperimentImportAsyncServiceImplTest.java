@@ -1,8 +1,10 @@
 package edu.iu.terracotta.service.app.async.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -664,6 +666,36 @@ class ExperimentImportAsyncServiceImplTest extends BaseTest {
         verify(fileStorageService, never()).sendConsentFileToLms(any(), any(), any());
         verify(experimentImport, never()).addErrorMessage(anyString());
         verify(experimentImport).setStatus(edu.iu.terracotta.dao.model.enums.distribute.ExperimentImportStatus.COMPLETE);
+    }
+
+    // turned on in the source experiment: still on in the imported one. An export made before the
+    // setting existed doesn't have it, and imports with it off
+    @Test
+    void testProcessKeepsShowConsentToPending() throws IOException, AssignmentNotCreatedException, TerracottaConnectorException {
+        Export export = fullExport();
+        export.getExperiment().setShowConsentToPending(true);
+        writeExportJson(export);
+        when(assignmentService.createAssignmentInLms(any(), any(), anyLong(), anyString())).thenReturn(assignment);
+
+        experimentImportAsyncServiceImpl.process(experimentImport, securedInfo, LmsRepointTargets.none(), false, false);
+
+        ArgumentCaptor<Experiment> experimentCaptor = ArgumentCaptor.forClass(Experiment.class);
+        verify(experimentRepository, org.mockito.Mockito.atLeastOnce()).save(experimentCaptor.capture());
+        assertTrue(experimentCaptor.getAllValues().get(0).isShowConsentToPending());
+    }
+
+    @Test
+    void testProcessWithoutShowConsentToPendingLeavesItOff() throws IOException, AssignmentNotCreatedException, TerracottaConnectorException {
+        Export export = fullExport();
+        export.getExperiment().setShowConsentToPending(null);
+        writeExportJson(export);
+        when(assignmentService.createAssignmentInLms(any(), any(), anyLong(), anyString())).thenReturn(assignment);
+
+        experimentImportAsyncServiceImpl.process(experimentImport, securedInfo, LmsRepointTargets.none(), false, false);
+
+        ArgumentCaptor<Experiment> experimentCaptor = ArgumentCaptor.forClass(Experiment.class);
+        verify(experimentRepository, org.mockito.Mockito.atLeastOnce()).save(experimentCaptor.capture());
+        assertFalse(experimentCaptor.getAllValues().get(0).isShowConsentToPending());
     }
 
     @Test
