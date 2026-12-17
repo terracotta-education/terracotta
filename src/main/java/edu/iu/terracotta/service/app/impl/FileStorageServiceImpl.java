@@ -911,7 +911,7 @@ public class FileStorageServiceImpl implements FileStorageService {
     public boolean compressFile(String filePathToCompress, String encryptionPhrase, String compressedFileExtension, boolean encrypt) {
         ZipParameters zipParameters = new ZipParameters();
         zipParameters.setEncryptFiles(encrypt);
-        zipParameters.setCompressionLevel(CompressionLevel.ULTRA);
+        zipParameters.setCompressionLevel(CompressionLevel.MAXIMUM);
         zipParameters.setEncryptionMethod(EncryptionMethod.AES);
 
         try (ZipFile zipFile = new ZipFile(filePathToCompress + compressedFileExtension, encryptionPhrase.toCharArray())) {
@@ -933,7 +933,7 @@ public class FileStorageServiceImpl implements FileStorageService {
     public boolean compressDirectory(String filePathToCompress, String encryptionPhrase, String compressedFileExtension, boolean encrypt) {
         ZipParameters zipParameters = new ZipParameters();
         zipParameters.setEncryptFiles(encrypt);
-        zipParameters.setCompressionLevel(CompressionLevel.ULTRA);
+        zipParameters.setCompressionLevel(CompressionLevel.MAXIMUM);
         zipParameters.setEncryptionMethod(EncryptionMethod.AES);
 
         try (ZipFile zipFile = new ZipFile(filePathToCompress + compressedFileExtension, encryptionPhrase.toCharArray())) {

@@ -26,12 +26,12 @@
         <commons-validator.version>1.11.0</commons-validator.version>
         <db-scheduler.version>16.12.0</db-scheduler.version>
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
-        <guava.version>33.7.2-jre</guava.version>
+        <guava.version>33.8.0-jre</guava.version>
         <h2.version>2.5.252</h2.version>
         <!-- override spring-boot-starter-parent's managed 2.21.6/3.1.6 - fixes
-             allocation-without-limits/ReDoS CVEs found via Snyk -->
-        <jackson-2-bom.version>2.21.8</jackson-2-bom.version>
-        <jackson-bom.version>3.1.8</jackson-bom.version>
+             allocation-without-limits/ReDoS CVEs and the later databind/core CVEs found via Snyk -->
+        <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+        <jackson-bom.version>3.1.10</jackson-bom.version>
         <jacoco.version>0.8.16</jacoco.version>
         <java.version>25</java.version>
         <jjwt.version>0.13.0</jjwt.version>
@@ -54,7 +54,7 @@
              CVEs (auth bypass, security constraint bypass) found via OWASP dependency-check;
              see https://tomcat.apache.org/security-11.html -->
         <tomcat.version>11.0.27</tomcat.version>
-        <zip4j.version>2.11.6</zip4j.version>
+        <zip4j.version>2.12.0</zip4j.version>
     </properties>
 
     <dependencies>

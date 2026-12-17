@@ -18,3 +18,21 @@ ignore:
         reason: Build-time only, matching our own file names; not shipped to browsers, and the fix isn't released yet.
         expires: 2026-12-31T00:00:00.000Z
         created: 2026-11-30T00:00:00.000Z
+  # published 2026-12-16, and every axios from 1.7.0 on is affected with no fix released yet (1.22.0
+  # is the latest). The flaw is in the Fetch adapter's data: URL size check. Terracotta never picks
+  # an adapter, so in the browser axios uses XHR, and every URL it requests is our own API's.
+  # Short expiry: upgrade once a fixed release is out.
+  SNYK-JS-AXIOS-24427179:
+    - '*':
+        reason: Not exploitable here, and no fixed version exists; only the Fetch adapter is affected, and the browser build uses XHR for our own API URLs.
+        expires: 2027-02-17T00:00:00.000Z
+        created: 2026-12-17T00:00:00.000Z
+  # no fixed version exists; Snyk lists every jszip as affected. The traversal is in loadAsync's
+  # handling of entry names when an archive is read and its files written to disk. It reaches us
+  # through zipcelx, which only creates the spreadsheet the outcomes chart exports, in the browser;
+  # nothing reads a zip or writes its entries to disk. Look again when this expires.
+  SNYK-JS-JSZIP-24427184:
+    - '*':
+        reason: Not exploitable here, and no fixed version exists; zipcelx only writes zips in the browser, and nothing reads one or extracts it to disk.
+        expires: 2027-06-17T00:00:00.000Z
+        created: 2026-12-17T00:00:00.000Z
