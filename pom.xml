@@ -28,9 +28,8 @@
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
         <guava.version>33.8.0-jre</guava.version>
         <h2.version>2.5.252</h2.version>
-        <!-- override spring-boot-starter-parent's managed 2.21.9/3.1.9 - fixes
+        <!-- override spring-boot-starter-parent's managed 3.1.9 - fixes
              allocation-without-limits/ReDoS CVEs and the later databind/core CVEs found via Snyk -->
-        <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
         <jackson-bom.version>3.1.10</jackson-bom.version>
         <jacoco.version>0.8.16</jacoco.version>
         <java.version>25</java.version>
@@ -199,7 +198,7 @@
         </dependency>
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-jackson</artifactId>
+            <artifactId>jjwt-orgjson</artifactId>
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
