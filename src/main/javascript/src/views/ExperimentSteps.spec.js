@@ -252,13 +252,16 @@ describe("ExperimentSteps", () => {
   it("hides the save button on the ExperimentDesignIntro route", async () => {
     routeRef.name = "ExperimentDesignIntro";
 
-    const wrapper = mountSteps();
+    // attached, because jsdom 31 gives detached elements no computed style, so isVisible() can't see v-show's display: none
+    const wrapper = mountSteps({ attachTo: document.body });
 
     await vi.waitFor(() => {
       expect(wrapper.find(".child-stub").exists()).toBe(true);
     });
 
     expect(wrapper.find(".save-button").isVisible()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it("calls the child component's saveExit when the save button is clicked", async () => {
