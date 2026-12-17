@@ -345,9 +345,9 @@ public class CanvasApiJwtServiceImpl implements ApiJwtService {
             .claim(JwtClaim.PLATFORM_DEPLOYMENT_ID.key(), platformDeploymentId) // This is an specific claim to ask for tokens.
             .claim(JwtClaim.USER_ID.key(), userId) // This is an specific claim to ask for tokens.
             .claim(JwtClaim.ROLES.key(), roles)
-            .claim(JwtClaim.ASSIGNMENT_ID.key(), assignmentId)
+            .claim(JwtClaim.ASSIGNMENT_ID.key(), Objects.toString(assignmentId, null))
             .claim(JwtClaim.CONSENT.key(), consent)
-            .claim(JwtClaim.EXPERIMENT_ID.key(), experimentId)
+            .claim(JwtClaim.EXPERIMENT_ID.key(), Objects.toString(experimentId, null))
             .claim(JwtClaim.ONE_USE.key(), oneUse) // This is an specific claim to ask for tokens.
             .claim(CanvasJwtClaim.CANVAS_USER_ID.key(), canvasUserId)
             .claim(CanvasJwtClaim.CANVAS_USER_GLOBAL_ID.key(), canvasUserGlobalId)

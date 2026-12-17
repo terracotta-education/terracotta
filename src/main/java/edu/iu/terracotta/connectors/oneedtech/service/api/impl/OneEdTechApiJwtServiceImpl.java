@@ -322,9 +322,9 @@ public class OneEdTechApiJwtServiceImpl implements ApiJwtService {
             .claim("platformDeploymentId", platformDeploymentId) // This is an specific claim to ask for tokens.
             .claim("userId", userId) // This is an specific claim to ask for tokens.
             .claim("roles", roles)
-            .claim(CLAIM_ASSIGNMENT_ID, assignmentId)
+            .claim(CLAIM_ASSIGNMENT_ID, Objects.toString(assignmentId, null))
             .claim("consent", consent)
-            .claim(CLAIM_EXPERIMENT_ID, experimentId)
+            .claim(CLAIM_EXPERIMENT_ID, Objects.toString(experimentId, null))
             .claim("oneUse", oneUse) // This is an specific claim to ask for tokens.
             .claim("oneEdTechUserId", oneEdTechUserId)
             .claim("oneEdTechUserGlobalId", oneEdTechUserGlobalId)
