@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.1</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
     <groupId>edu.iu</groupId>
@@ -31,7 +31,7 @@
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
         <guava.version>33.8.0-jre</guava.version>
         <h2.version>2.5.252</h2.version>
-        <!-- override spring-boot-starter-parent's managed 3.1.9 - fixes
+        <!-- override spring-boot-starter-parent's managed 3.1.8 - fixes
              allocation-without-limits/ReDoS CVEs and the later databind/core CVEs found via Snyk -->
         <jackson-bom.version>3.1.10</jackson-bom.version>
         <jacoco.version>0.8.16</jacoco.version>
