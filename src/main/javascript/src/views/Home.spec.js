@@ -281,7 +281,8 @@ describe("Home", () => {
   it("goes straight to the experiment listing when the course already has experiments", async () => {
     experimentService.getAll.mockResolvedValue({ status: 200, data: [experiment] });
 
-    const wrapper = mountComponent(Home);
+    // attached, because jsdom 31 gives detached elements no computed style, so isVisible() can't see v-show's display: none
+    const wrapper = mountComponent(Home, { attachTo: document.body });
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain("My Experiment");
@@ -291,6 +292,8 @@ describe("Home", () => {
     // the experiment listing table is what's shown, not the zero-state welcome screen
     expect(wrapper.find(".table-experiments").isVisible()).toBe(true);
     expect(wrapper.findComponent({ name: "ZeroState" }).isVisible()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it("tracks import requests that were already in progress when the page loads", async () => {
@@ -312,7 +315,8 @@ describe("Home", () => {
   });
 
   it("shows the zero state and hides the table when there are no experiments", async () => {
-    const wrapper = mountComponent(Home);
+    // attached, because jsdom 31 gives detached elements no computed style, so isVisible() can't see v-show's display: none
+    const wrapper = mountComponent(Home, { attachTo: document.body });
 
     await vi.waitFor(() => {
       expect(wrapper.findComponent({ name: "PageLoading" }).props("display")).toBe(false);
@@ -320,6 +324,8 @@ describe("Home", () => {
 
     expect(wrapper.findComponent({ name: "ZeroState" }).isVisible()).toBe(true);
     expect(wrapper.find(".table-experiments").isVisible()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it("resets prior experiment-related store state (e.g. leftover assignments) on mount", async () => {
@@ -342,7 +348,8 @@ describe("Home", () => {
       data: [experiment]
     });
 
-    const wrapper = mountComponent(Home);
+    // attached, because jsdom 31 gives detached elements no computed style, so isVisible() can't see v-show's display: none
+    const wrapper = mountComponent(Home, { attachTo: document.body });
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain("My Experiment");
@@ -350,6 +357,8 @@ describe("Home", () => {
 
     expect(wrapper.find(".table-experiments").isVisible()).toBe(true);
     expect(wrapper.findComponent({ name: "ZeroState" }).isVisible()).toBe(false);
+
+    wrapper.unmount();
   });
 
   it("navigates to ExperimentSummary when a fully-configured experiment's title is clicked", async () => {
