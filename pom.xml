@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.3</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
     <groupId>edu.iu</groupId>
@@ -16,44 +16,34 @@
     <description>LTI 1.3 tool for educational experimentation</description>
 
     <properties>
-        <aws-java-sdk.version>2.57.6</aws-java-sdk.version>
-        <byte-buddy.version>1.18.16-jdk5</byte-buddy.version>
+        <aws-java-sdk.version>2.61.2</aws-java-sdk.version>
+        <byte-buddy.version>1.18.17-jdk5</byte-buddy.version>
         <canvas-api.version>2.0.1</canvas-api.version>
         <commons-collections4.version>4.6.0</commons-collections4.version>
         <commons-io.version>2.22.0</commons-io.version>
-        <commons-lang3.version>3.21.0</commons-lang3.version>
+        <commons-lang3.version>3.22.0</commons-lang3.version>
         <commons-math3.version>3.6.1</commons-math3.version>
         <commons-validator.version>1.11.0</commons-validator.version>
-        <db-scheduler.version>16.12.0</db-scheduler.version>
+        <db-scheduler.version>17.3.0</db-scheduler.version>
         <frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
         <guava.version>33.8.0-jre</guava.version>
         <h2.version>2.5.252</h2.version>
-        <!-- override spring-boot-starter-parent's managed 2.21.6/3.1.6 - fixes
+        <!-- override spring-boot-starter-parent's managed 2.21.9/3.1.9 - fixes
              allocation-without-limits/ReDoS CVEs and the later databind/core CVEs found via Snyk -->
         <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
         <jackson-bom.version>3.1.10</jackson-bom.version>
         <jacoco.version>0.8.16</jacoco.version>
         <java.version>25</java.version>
         <jjwt.version>0.13.0</jjwt.version>
-        <json.version>20260814</json.version>
-        <!-- override spring-boot-starter-parent's managed 2.6.0 - 2.6.1 (and the accessors-smart 2.6.1 /
-             asm 9.11.1 it brings in) fixes an improper-neutralization CVE and several asm DoS CVEs found via Snyk -->
-        <json-smart.version>2.6.1</json-smart.version>
-        <jsoup.version>1.23.2</jsoup.version>
+        <json.version>20261213</json.version>
+        <jsoup.version>1.24.1</jsoup.version>
         <lombok.version>1.18.48</lombok.version>
         <mysql-connector-j.version>26.10.0</mysql-connector-j.version>
-        <!-- override spring-boot-starter-parent's managed 4.2.17.Final - fixes an
-             allocation-without-limits CVE and an HTTP request smuggling CVE found via Snyk -->
-        <netty.version>4.2.19.Final</netty.version>
-        <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
-        <node.version>v26.13.0</node.version>
-        <npm.version>11.20.0</npm.version>
+        <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
+        <node.version>v26.15.1</node.version>
+        <npm.version>11.21.3</npm.version>
         <opencsv.version>5.12.0</opencsv.version>
-        <springdoc.version>3.2.0</springdoc.version>
-        <!-- override spring-boot-starter-parent's managed 11.0.24 - fixes several critical/high
-             CVEs (auth bypass, security constraint bypass) found via OWASP dependency-check;
-             see https://tomcat.apache.org/security-11.html -->
-        <tomcat.version>11.0.27</tomcat.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <zip4j.version>2.12.0</zip4j.version>
     </properties>
 

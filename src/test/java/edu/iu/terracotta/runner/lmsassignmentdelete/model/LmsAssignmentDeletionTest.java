@@ -13,7 +13,7 @@ class LmsAssignmentDeletionTest {
     // the serializer the app stores task data with
     @Test
     void testSurvivesTheAppsSerializer() {
-        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerCustomizer().serializer().orElseThrow();
+        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerOverrides().serializer().orElseThrow();
         LmsAssignmentDeletion deletion = new LmsAssignmentDeletion(7L, "course-1", "42", "Week 1", "{\"a\":1}");
 
         assertEquals(deletion, serializer.deserialize(LmsAssignmentDeletion.class, serializer.serialize(deletion)));

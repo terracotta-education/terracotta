@@ -13,7 +13,7 @@ class LmsGradeSyncRetryTest {
     // the serializer the app stores task data with
     @Test
     void testSurvivesTheAppsSerializer() {
-        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerCustomizer().serializer().orElseThrow();
+        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerOverrides().serializer().orElseThrow();
         LmsGradeSyncRetry retry = new LmsGradeSyncRetry(42L, true);
 
         assertEquals(retry, serializer.deserialize(LmsGradeSyncRetry.class, serializer.serialize(retry)));

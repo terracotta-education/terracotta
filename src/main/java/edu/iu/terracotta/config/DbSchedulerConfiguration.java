@@ -1,13 +1,10 @@
 package edu.iu.terracotta.config;
 
-import java.util.Optional;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.github.kagkarlsson.scheduler.boot.autoconfigure.Jackson3Serializer;
-import com.github.kagkarlsson.scheduler.boot.config.DbSchedulerCustomizer;
-import com.github.kagkarlsson.scheduler.serializer.Serializer;
+import com.github.kagkarlsson.scheduler.boot.config.DbSchedulerOverrides;
+import com.github.kagkarlsson.scheduler.serializer.Jackson3Serializer;
 
 @Configuration
 public class DbSchedulerConfiguration {
@@ -18,15 +15,10 @@ public class DbSchedulerConfiguration {
      * queued.
      */
     @Bean
-    public DbSchedulerCustomizer dbSchedulerCustomizer() {
-        Serializer serializer = new Jackson3Serializer();
-
-        return new DbSchedulerCustomizer() {
-            @Override
-            public Optional<Serializer> serializer() {
-                return Optional.of(serializer);
-            }
-        };
+    public DbSchedulerOverrides dbSchedulerOverrides() {
+        return DbSchedulerOverrides.builder()
+            .serializer(new Jackson3Serializer())
+            .build();
     }
 
 }

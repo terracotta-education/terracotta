@@ -18,7 +18,7 @@ class DbSchedulerConfigurationTest {
     // bytes were rejected ("Incorrect string value: '\xAC\xED...'"), and no delete could be queued
     @Test
     void testStoresTaskDataAsJsonText() throws CharacterCodingException {
-        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerCustomizer().serializer().orElseThrow();
+        Serializer serializer = new DbSchedulerConfiguration().dbSchedulerOverrides().serializer().orElseThrow();
 
         byte[] stored = serializer.serialize(new LmsAssignmentDeletion(7L, "course-1", "42", "Week 1", "{\"a\":1}"));
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(stored)).toString();
